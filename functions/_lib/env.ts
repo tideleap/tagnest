@@ -10,6 +10,13 @@ export interface Env {
    * fallbacks outside local development.
    */
   CF_PAGES?: string;
+  /**
+   * Deployment metadata injected by Cloudflare Pages at runtime alongside
+   * CF_PAGES. Surfaced by `/api/health` so the About panel can show exactly
+   * which commit is live. Absent in local dev and unit tests.
+   */
+  CF_PAGES_COMMIT_SHA?: string;
+  CF_PAGES_BRANCH?: string;
   /** Overrides the PBKDF2 cost; see auth.ts for the trade-off. */
   PBKDF2_ITERATIONS?: string;
   /** Set to "true" to reject new registrations on a private instance. */

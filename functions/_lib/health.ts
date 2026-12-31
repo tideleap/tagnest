@@ -7,7 +7,7 @@ import type { Env } from './env';
  * distinguishable. Because it is committed ON TOP of the change under test, a
  * live marker proves that change (and everything before it) is live.
  */
-export const BUILD_VERSION = '2026-12-31-audit-fixes';
+export const BUILD_VERSION = '2026-12-31-about-version';
 
 export interface HealthReport {
   status: 'ok' | 'degraded';
@@ -16,6 +16,10 @@ export interface HealthReport {
   timestamp: string;
   /** Build marker identifying the deployed code (see BUILD_VERSION). */
   build: string;
+  /** Git commit of the live deployment (Cloudflare Pages runtime var), if known. */
+  commit: string | null;
+  /** Branch of the live deployment, if known. */
+  branch: string | null;
 }
 
 /**
@@ -42,10 +46,14 @@ export async function probeHealth(env: Env): Promise<HealthReport> {
   checks.auth = env.JWT_SECRET ? 'ok' : 'missing';
 
   const degraded = Object.values(checks).some((v) => v !== 'ok');
+  const commit = env.CF_PAGES_COMMIT_SHA?.trim() || null;
+  const branch = env.CF_PAGES_BRANCH?.trim() || null;
   return {
     status: degraded ? 'degraded' : 'ok',
     checks,
     timestamp: new Date().toISOString(),
     build: BUILD_VERSION,
+    commit,
+    branch,
   };
 }

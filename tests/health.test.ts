@@ -49,4 +49,27 @@ describe('probeHealth', () => {
     expect(r.checks.shareCache).toBe('missing');
     expect(r.checks.auth).toBe('missing');
   });
+
+  it('surfaces the deployed commit and branch from the Pages runtime env', async () => {
+    const env = {
+      DB: makeDb(true),
+      SHARE_CACHE: {} as Env['SHARE_CACHE'],
+      JWT_SECRET: 'x',
+      CF_PAGES_COMMIT_SHA: '5b1b0d80d104605a5f1066d878c3c2b2e0f8c6ba',
+      CF_PAGES_BRANCH: 'main',
+    } as Env;
+
+    const r = await probeHealth(env);
+    expect(r.build).toBe('2026-12-31-about-version');
+    expect(r.commit).toBe('5b1b0d80d104605a5f1066d878c3c2b2e0f8c6ba');
+    expect(r.branch).toBe('main');
+  });
+
+  it('reports null commit/branch when the runtime vars are absent', async () => {
+    const env = { DB: makeDb(true) } as Env;
+
+    const r = await probeHealth(env);
+    expect(r.commit).toBeNull();
+    expect(r.branch).toBeNull();
+  });
 });

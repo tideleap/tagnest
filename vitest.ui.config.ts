@@ -9,6 +9,12 @@ import { defineConfig } from 'vitest/config';
 // Colocated with the components they test (`src/**/*.test.tsx`), separate from
 // the backend suite (`tests/**/*.test.ts`, see vitest.backend.config.ts).
 export default defineConfig({
+  // Mirror the build-time constants injected by vite.config.ts so components
+  // that read them (Settings → About) behave identically under test.
+  define: {
+    __APP_VERSION__: JSON.stringify('1.0.0'),
+    __APP_COMMIT__: JSON.stringify('abcdef1234567890abcdef1234567890abcdef12'),
+  },
   resolve: {
     alias: {
       '@shared': fileURLToPath(new URL('./shared', import.meta.url)),

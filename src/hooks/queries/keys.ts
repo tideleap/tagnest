@@ -70,6 +70,8 @@ export const keys = {
   feeds: ['feeds'] as const,
   /** Phase A billing — plan + credit meter for the settings page. */
   billing: ['billing'] as const,
+  /** Live deployment identity shown in Settings → About. */
+  appHealth: ['app-health'] as const,
 };
 
 export const PAGE_SIZE = 40;

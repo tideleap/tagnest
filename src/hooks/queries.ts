@@ -121,3 +121,6 @@ export {
   useCategoryWriteback,
   useAssignCategory,
 } from './queries/category';
+
+export { useAppHealth } from './queries/appHealth';
+export type { AppHealth } from './queries/appHealth';

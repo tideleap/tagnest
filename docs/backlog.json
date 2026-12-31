@@ -2208,6 +2208,21 @@
         { "type": "grep", "path": "functions/api/snapshots/[key].ts", "pattern": "max-age=86400" }
       ],
       "note": "P1：api.ts 401 单飞刷新并重试一次（request/requestNdjson/downloadBlob），15 分钟过期不再直接登出；sync-push 跳过 is_private/私密标签书签并上报 private_bookmark，delete 同样加隐私边界，LWW 跳过时不再 bump updated_at；organize 以 sawFinalizing 标记 + workers 结束后 GET 复核决定 /finalize。P2：保险库化清空 snapshot 列并删 R2 对象、快照缓存 1 年改 1 天；runList 仅首页 COUNT、similarBookmarks 池上限 5000；attachTags 与 /api/tags 计数套 PRIVATE_BOOKMARK_CLAUSE；分享密码复用 auth_attempts 限流并校验最少 6 位；tags/merge 源标签查询分片；import commit 开始即原子消费 staging、计数按实际提交结果；feed 手动跟随重定向逐跳 SSRF 校验 + 5MB 响应上限；consumeAiCredit 改 CAS 条件扣减并记真实扣减量；bookmarks/[id] 拒绝写保险库/私密标签行；Feeds/CollectionDetail/AiSection/ApiKeysSection 补 QueryErrorState。P3：Functions CSP 与 _headers 对齐、last_used_at 每小时最多写一次、settings 布尔严格判定、export 三格式改分页背压流、import 日志走 logger。未纳入本轮：巨型文件拆分与 collect.ts 批量化（需单独排期）。"
+    },
+    {
+      "id": "VER-1",
+      "title": "设置 → 关于 TagNest 展示线上构建版本与 GitHub 提交",
+      "source": "2026-12-31 用户请求：设置关于中体现线上版本与 GitHub 版本",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "functions/_lib/health.ts", "pattern": "CF_PAGES_COMMIT_SHA" },
+        { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "线上构建" },
+        { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "github.com/tideleap/tagnest" },
+        { "type": "grep", "path": "vite.config.ts", "pattern": "__APP_COMMIT__" },
+        { "type": "grep", "path": ".github/workflows/deploy.yml", "pattern": "commit-hash" }
+      ],
+      "note": "/api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，部署工作流显式传 --commit-hash）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。"
     }
   ]
 }
