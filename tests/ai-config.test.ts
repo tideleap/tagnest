@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Env } from '../functions/_lib/env';
-import { isModelReady, loadAiConfig, loadConfigRow, parseAliases } from '../functions/_lib/ai';
+import { isModelConfigured, isModelReady, loadAiConfig, loadConfigRow, parseAliases } from '../functions/_lib/ai';
 import type { ConfigRow } from '../functions/_lib/ai/config';
 import { createAiDb, type SettingsRow } from './helpers/aiDb';
 
@@ -63,6 +63,13 @@ describe('isModelReady — the five gates', () => {
   it('gate 5: both automation toggles off means the model would do nothing', () => {
     expect(isModelReady({ ...ready, autoTag: false, autoSummarize: false })).toBe(false);
   });
+
+  it('isModelConfigured ignores the per-save automation toggles', () => {
+    expect(isModelConfigured({ ...ready, autoTag: false, autoSummarize: false })).toBe(true);
+    expect(isModelConfigured({ ...ready, provider: 'none' })).toBe(false);
+    expect(isModelConfigured({ ...ready, model: '  ' })).toBe(false);
+    expect(isModelConfigured({ ...ready, apiKey: null })).toBe(false);
+  });
 });
 
 describe('loadConfigRow — defaults and mapping', () => {
@@ -94,6 +101,33 @@ describe('loadAiConfig — the gate that killed the silent "AI ready" bug', () =
     expect(await loadAiConfig(envWith(baseRow({ provider: 'none' })), 'u1')).toBeNull();
     expect(
       await loadAiConfig(envWith(baseRow({ auto_tag: 0, auto_summarize: 0 })), 'u1'),
+    ).toBeNull();
+  });
+
+  it('explicit batch callers pass requireAutomation:false — configured model runs even with both toggles off', async () => {
+    const cfg = await loadAiConfig(
+      envWith(baseRow({ auto_tag: 0, auto_summarize: 0 })),
+      'u1',
+      undefined,
+      { requireAutomation: false },
+    );
+    expect(cfg).not.toBeNull();
+    expect(cfg!.model).toBe('gpt-4o-mini');
+    // Explicit runs always request tags; the save-path toggle is not inherited.
+    expect(cfg!.autoTag).toBe(true);
+    expect(cfg!.autoSummarize).toBe(false);
+  });
+
+  it('requireAutomation:false still refuses an incomplete model config', async () => {
+    expect(
+      await loadAiConfig(envWith(baseRow({ api_key_encrypted: null })), 'u1', undefined, {
+        requireAutomation: false,
+      }),
+    ).toBeNull();
+    expect(
+      await loadAiConfig(envWith(baseRow({ model: '   ' })), 'u1', undefined, {
+        requireAutomation: false,
+      }),
     ).toBeNull();
   });
 });

@@ -760,7 +760,11 @@ export function useOrganizeRun() {
         setState(IDLE);
       }, 12_000);
 
-      return job;
+      // Return the FINAL pass job: a补跑 pass creates a new job id, and the
+      // suggestions from that pass carry the new id. Returning pass 0's job made
+      // the review queue filter by a stale job id and appear empty after a
+      // retry pass — the user saw "0 条建议" even though suggestions existed.
+      return lastJob;
     },
     [qc, clearResetTimer],
   );

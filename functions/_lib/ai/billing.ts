@@ -1,6 +1,13 @@
 import type { Env } from '../env';
 import { nowIso, newId } from '../ids';
-import { loadAiConfig, loadConfigRow, isModelReady, loadManagedEnabled } from './config';
+import {
+  loadAiConfig,
+  loadConfigRow,
+  isModelConfigured,
+  isModelReady,
+  loadManagedEnabled,
+  type LoadAiConfigOptions,
+} from './config';
 import type { ConfigRow } from './config';
 import type { AiConfig } from './types';
 import type { BillingInfo, PlanId, SubStatus } from '../../../shared/types';
@@ -201,10 +208,18 @@ export async function getEffectiveAiConfig(
   env: Env,
   userId: string,
   preloadedRow?: ConfigRow,
+  options: LoadAiConfigOptions = {},
 ): Promise<EffectiveConfig | null> {
   const ownRow = preloadedRow ?? (await loadConfigRow(env, userId));
-  if (isModelReady(ownRow)) {
-    const config = await loadAiConfig(env, userId, ownRow);
+  // Explicit batch callers (AI 整理 jobs, suggest, alias generation) pass
+  // `{ requireAutomation: false }`: a configured provider + model + key is
+  // enough, even when both per-save automation toggles are off. Previously the
+  // save-path gate leaked into batch runs, so a user with automation off saw
+  // every categorize job silently degrade to 未分类 › 站点 fallback.
+  const ownUsable =
+    options.requireAutomation === false ? isModelConfigured(ownRow) : isModelReady(ownRow);
+  if (ownUsable) {
+    const config = await loadAiConfig(env, userId, ownRow, options);
     return config ? { config, managed: false } : null;
   }
 
@@ -226,7 +241,13 @@ export async function getEffectiveAiConfig(
   });
   if (!eligible) return null;
 
-  return { config: buildManagedConfig(env, ownRow), managed: true };
+  const managed = buildManagedConfig(env, ownRow);
+  return {
+    // Explicit batch callers bypass the per-save toggles: the request itself
+    // is the consent, so tag generation is always requested.
+    config: options.requireAutomation === false ? { ...managed, autoTag: true } : managed,
+    managed: true,
+  };
 }
 
 /* ------------------------------------------------------------------ *

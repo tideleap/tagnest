@@ -15,6 +15,8 @@ function makeOverview(overrides: Partial<AiOverview> = {}): AiOverview {
     modelReady: true,
     pendingSuggestions: 0,
     untaggedBookmarks: 4,
+
+    uncategorizedBookmarks: 4,
     totalBookmarks: 12,
     aiTagLinks: 6,
     userTagLinks: 9,

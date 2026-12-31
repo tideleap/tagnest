@@ -45,7 +45,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   const local = toLocalConfig(row);
   // A-4（第二轮审计）: 复用已读取的配置行，避免 getEffectiveAiConfig 内部二次
   // 读 ai_settings + 二次解密（保存热路径每次省一次读库+解密）。
-  const effective = await getEffectiveAiConfig(ctx.env, userId, row);
+  const effective = await getEffectiveAiConfig(ctx.env, userId, row, { requireAutomation: false });
   const config = effective?.config ?? null;
 
   // With the local rule engine removed, a missing model is the only thing that

@@ -31,6 +31,8 @@ const fixtures = vi.hoisted(() => {
     modelReady: true,
     pendingSuggestions: 0,
     untaggedBookmarks: 8,
+
+    uncategorizedBookmarks: 8,
     totalBookmarks: 120,
     aiTagLinks: 40,
     userTagLinks: 60,

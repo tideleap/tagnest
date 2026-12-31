@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { aiReadiness } from '../src/lib/ai-readiness';
+import { aiReadiness, modelConfigMissing } from '../src/lib/ai-readiness';
 
 const base = {
   provider: 'openai' as const,
@@ -46,6 +46,22 @@ describe('aiReadiness', () => {
     const missing = aiReadiness({ ...base, provider: 'none', model: null, hasApiKey: false });
     expect(missing).toEqual(
       expect.arrayContaining(['未选择服务商', '未填写模型名称', '未配置 API Key']),
+    );
+  });
+});
+
+describe('modelConfigMissing (explicit batch capability)', () => {
+  it('is empty when provider + key + model are set, regardless of automation toggles', () => {
+    expect(modelConfigMissing(base)).toEqual([]);
+  });
+
+  it('ignores whitespace-only model names', () => {
+    expect(modelConfigMissing({ ...base, model: '   ' })).toContain('未填写模型名称');
+  });
+
+  it('still reports provider / key gaps', () => {
+    expect(modelConfigMissing({ ...base, provider: 'none', hasApiKey: false })).toEqual(
+      expect.arrayContaining(['未选择服务商', '未配置 API Key']),
     );
   });
 });

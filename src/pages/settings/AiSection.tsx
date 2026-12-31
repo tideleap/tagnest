@@ -4,7 +4,7 @@ import { CheckCircle2, PlugZap, Sparkles, XCircle } from 'lucide-react';
 import type { AiProvider } from '@shared/types';
 import { Button, Input, QueryErrorState, Select, Skeleton, Switch } from '@/components/ui';
 import { useAiSettings, useTestAiConnection, useUpdateAiSettings } from '@/hooks/queries';
-import { aiReadiness } from '@/lib/ai-readiness';
+import { modelConfigMissing } from '@/lib/ai-readiness';
 import { Card } from './Card';
 
 const PROVIDER_OPTIONS: { value: AiProvider; label: string }[] = [
@@ -66,17 +66,17 @@ export function AiSection() {
   const currentBaseUrl = baseUrl ?? data.baseUrl ?? '';
   const currentModel = model ?? data.model ?? '';
 
-  // Mirrors the server-side derivation exactly; an empty list means inference
-  // will actually run.
-  const missing = aiReadiness({
+  // Batch organising needs only provider + key + model (mirrors
+  // isModelConfigured); the per-save automation toggles are a separate concern
+  // and must not make a configured model look "未接入".
+  const missing = modelConfigMissing({
     provider: currentProvider,
     hasApiKey: data.hasApiKey,
     tempKeyPresent: Boolean(apiKey),
     model: currentModel,
-    autoTag: data.autoTag,
-    autoSummarize: data.autoSummarize,
   });
   const modelReady = missing.length === 0;
+  const saveAuto = data.autoTag || data.autoSummarize;
 
   const runProbe = () => {
     setDiscoveredModels(null);
@@ -106,11 +106,12 @@ export function AiSection() {
           <div className="min-w-0">
             <p className="text-sm font-medium text-positive-ink">模型已就绪</p>
             <p className="mt-1 text-xs leading-relaxed text-ink-soft">
-              保存书签时会自动
-              {[data.autoSummarize && '生成摘要', data.autoTag && '推荐标签']
-                .filter(Boolean)
-                .join('、')}
-              ，推荐结果进入「AI 整理 → 确认」队列，确认后才会写入标签。
+              「AI 整理」页面的精确分类、标签整理与命名清理可随时运行，结果进入「确认」队列，确认后才会写入。
+              {saveAuto
+                ? `保存书签时还会自动${[data.autoSummarize && '生成摘要', data.autoTag && '推荐标签']
+                    .filter(Boolean)
+                    .join('、')}。`
+                : '保存书签时的自动整理当前未开启（不影响手动批量整理）。'}
             </p>
           </div>
         </section>
@@ -125,7 +126,7 @@ export function AiSection() {
               ))}
             </ul>
             <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-              未配置模型时，整理任务仍会为每条书签生成「域名派生兜底标签」，但覆盖面和准确度有限，建议补齐模型配置后重跑整理。
+              未配置模型时，整理任务只会生成「未分类 › 站点」或域名派生兜底建议，覆盖面和准确度有限，建议补齐模型配置后重跑整理。
             </p>
           </div>
         </section>
@@ -266,6 +267,9 @@ export function AiSection() {
 
       <Card title="自动化">
         <div className="flex flex-col gap-3">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            以下开关只影响「保存书签时」的自动处理；在「AI 整理」页面手动运行精确分类、标签整理或命名清理时不受它们限制。
+          </p>
           <Switch
             checked={data.autoSummarize}
             onChange={(next) => update.mutate({ autoSummarize: next })}

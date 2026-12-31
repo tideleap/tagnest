@@ -57,17 +57,24 @@ function formatDuration(seconds: number): string {
 
 const ENGINE_LABEL: Record<AiEngineKind, string> = {
   model: '模型',
-  fallback: '域名兜底',
+  fallback: '规则兜底',
   none: '未运行',
 };
 
 export function RunPanel({ overview, run, target, onTargetChange, kind = 'tagging' }: Props) {
-  const untagged = overview?.untaggedBookmarks ?? 0;
-  const total = overview?.totalBookmarks ?? 0;
-  const scopeSize = target === 'untagged' ? untagged : total;
-
   const isCategorize = kind === 'categorize';
   const isRename = kind === 'rename';
+
+  // Scope counters follow the active track: categorize's `untagged` means
+  // "no primary category" (uncategorizedBookmarks), tagging's means "no tag at
+  // all" (untaggedBookmarks). Showing the tag count on the categorize track
+  // overstated the backlog and disabled/shrank the run button wrongly.
+  const untagged = isCategorize
+    ? (overview?.uncategorizedBookmarks ?? 0)
+    : (overview?.untaggedBookmarks ?? 0);
+  const total = overview?.totalBookmarks ?? 0;
+  // Rename has no "untagged" semantics: `untagged` promotes to all server-side.
+  const scopeSize = isRename || target === 'all' ? total : untagged;
 
   // The forecast only makes sense while idle; a running job already has real
   // counters, and fetching mid-run would just churn the cache. Keyed by kind so
@@ -187,7 +194,11 @@ export function RunPanel({ overview, run, target, onTargetChange, kind = 'taggin
                 <span>预计耗时约 {formatDuration(estimate.estimatedSeconds)}</span>
               </>
             ) : (
-              <span>未配置模型，将仅使用域名兜底标签（不消耗 tokens）</span>
+              <span>
+                {isCategorize
+                  ? '未配置模型，将只生成「未分类 › 站点」兜底建议（不消耗 tokens）'
+                  : '未配置模型，将仅使用域名派生兜底标签（不消耗 tokens）'}
+              </span>
             )}
           </div>
           <p className="text-2xs text-ink-muted">
@@ -276,7 +287,17 @@ export function RunPanel({ overview, run, target, onTargetChange, kind = 'taggin
       {run.modelError && !run.error && (
         <Notice tone="info">
           模型未参与：{run.modelError}
-          {isRename ? '' : '（已使用域名兜底标签继续）'}
+          {!isRename && !isCategorize ? '（已使用域名派生兜底标签继续）' : ''}
+        </Notice>
+      )}
+
+      {/* Post-run guidance: when nothing was auto-applied (default threshold =
+          always confirm), tell the user exactly where the results went and how
+          to write them. Otherwise a completed run looks like it did nothing. */}
+      {!run.running && job && job.status === 'done' && job.suggested > 0 && run.autoApplied === 0 && (
+        <Notice tone="info">
+          已生成 {job.suggested} 条{isCategorize ? '分类' : isRename ? '命名' : '标签'}建议，等待确认。
+          请在下方确认队列点击「全部应用」写入{isCategorize ? '主分类' : isRename ? '新标题' : '标签'}。
         </Notice>
       )}
 
@@ -284,16 +305,18 @@ export function RunPanel({ overview, run, target, onTargetChange, kind = 'taggin
           silently mislabeled as model-tagged. */}
       {run.uncovered > 0 && (
         <Notice tone="caution">
-          本次有 {run.uncovered} 条书签仅生成了「域名兜底标签」，建议进入确认队列人工核对。
+          {isCategorize
+            ? `本次有 ${run.uncovered} 条书签未能判断领域，已生成「未分类 › 站点」建议，请在确认队列核对或手动指定。`
+            : `本次有 ${run.uncovered} 条书签仅生成了「域名派生兜底标签」，建议进入确认队列人工核对。`}
         </Notice>
       )}
 
-      {/* CategorySync (C1-7): bookmarks a categorize run could not place at all
-          — no model output AND no parseable host signal. They stay in 未分类,
-          and the user should know how many and why. */}
-      {isCategorize && run.uncategorized > 0 && (
+      {/* CategorySync (C1-7): placements rooted at 未分类 that are NOT already
+          counted by the fallback notice above (rare: e.g. renamed into 未分类).
+          Shown only for the remainder so the two notices never double-count. */}
+      {isCategorize && run.uncategorized > run.uncovered && (
         <Notice tone="caution">
-          本次有 {run.uncategorized} 条书签无法判断归属，仍留在「未分类」，可稍后手动指定或再次运行。
+          另有 {run.uncategorized - run.uncovered} 条书签归入「未分类」，可稍后手动指定或再次运行。
         </Notice>
       )}
 
@@ -390,7 +413,7 @@ function EngineBadge({
   return overview.modelReady ? (
     <Badge tone="positive">模型已就绪</Badge>
   ) : (
-    <Badge tone="neutral">本地规则模式</Badge>
+    <Badge tone="neutral">未配置模型</Badge>
   );
 }
 

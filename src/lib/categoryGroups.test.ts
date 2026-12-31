@@ -259,4 +259,27 @@ describe('buildPrimaryCategoryGroups (CategorySync C2-1)', () => {
     );
     expect(groups.map((g) => g.name)).toEqual(['前端', '设计', '未分类']);
   });
+
+  it('folds accepted 未分类 › 站点 placements into the single untagged group', () => {
+    const uncategorized: Tag = { ...FRONTEND, id: 'uncat', name: '未分类' };
+    const github: Tag = { ...REACT, id: 'gh', name: 'GitHub', parentId: 'uncat' };
+    const groups = buildPrimaryCategoryGroups(
+      [uncategorized, github],
+      [bookmark('b1', []), bookmark('b2', []), bookmark('b3', [])],
+      new Map<string, string[] | null>([
+        ['b1', ['未分类', 'GitHub']],
+        ['b2', ['未分类', 'GitHub']],
+        ['b3', null],
+      ]),
+    );
+    // Only ONE group named 未分类 — no duplicate real-tag group alongside the
+    // synthetic catch-all.
+    expect(groups.filter((g) => g.name === '未分类')).toHaveLength(1);
+    const group = groups.find((g) => g.name === '未分类')!;
+    expect(group.id).toBe(UNTAGGED_GROUP_ID);
+    expect(group.directItems.map((b) => b.id)).toEqual(['b3']);
+    expect(group.children).toHaveLength(1);
+    expect(group.children[0].name).toBe('GitHub');
+    expect(group.children[0].items.map((b) => b.id).sort()).toEqual(['b1', 'b2']);
+  });
 });

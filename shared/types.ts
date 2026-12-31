@@ -847,10 +847,13 @@ export interface AiAliasSuggestionsResponse {
 
 /** Dashboard numbers for the organiser workbench. */
 export interface AiOverview {
-  /** Model reachable with the current settings. */
+  /** Model reachable with the current settings (provider + model + key; explicit runs ignore per-save toggles). */
   modelReady: boolean;
   pendingSuggestions: number;
+  /** Bookmarks with no tag at all — the tagging track's `untagged` scope. */
   untaggedBookmarks: number;
+  /** Bookmarks with no primary category — the categorize track's `untagged` scope. */
+  uncategorizedBookmarks: number;
   totalBookmarks: number;
   /** Tag links written by AI vs. by the user — the contribution measure. */
   aiTagLinks: number;

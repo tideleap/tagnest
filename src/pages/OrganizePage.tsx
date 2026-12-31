@@ -179,6 +179,7 @@ export function OrganizePage() {
       <StatStrip
         overview={overview}
         pending={pending}
+        mode={mode}
         onReview={() => setTab('review')}
       />
 
@@ -322,13 +323,20 @@ function HeroRunCard({
 function StatStrip({
   overview,
   pending,
+  mode,
   onReview,
 }: {
   overview: ReturnType<typeof useAiOverview>['data'];
   pending: number;
+  mode: Mode;
   onReview: () => void;
 }) {
-  const untagged = overview?.untaggedBookmarks ?? 0;
+  const isCategorize = mode === 'categorize';
+  // Each track has its own backlog definition: categorize counts bookmarks
+  // without a primary category; tagging counts bookmarks with no tag at all.
+  const backlog = isCategorize
+    ? (overview?.uncategorizedBookmarks ?? 0)
+    : (overview?.untaggedBookmarks ?? 0);
   const acceptance = overview?.feedback?.acceptanceRate;
   const runs30 = overview?.usage?.runsLast30Days;
 
@@ -347,8 +355,8 @@ function StatStrip({
       accent: pending > 0,
     },
     {
-      label: '未打标签',
-      value: String(untagged),
+      label: isCategorize ? '未分类' : '未打标签',
+      value: String(backlog),
       hint: '默认整理范围',
     },
     {

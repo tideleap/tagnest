@@ -154,6 +154,21 @@ describe('resolveCategorizeScope — browser_folder protection + uncategorized',
     expect(ids.sort()).toEqual(['b2', 'b3']);
   });
 
+  it('keeps 未分类-rooted placements in the untagged scope so fallback results can be re-run', async () => {
+    const { env } = makeEnv({
+      tags: [tag('t_uncat', '未分类'), tag('t_gh', 'GitHub', 't_uncat')],
+      bookmarks: [bookmark('b1'), bookmark('b2'), bookmark('b3')],
+      bookmark_primary_category: [
+        // b1 was applied as 未分类 › GitHub (accepted fallback) → still needs a real domain.
+        placement('b1', 't_gh'),
+        // b2 has a real category → excluded.
+        placement('b2', 't_real'),
+      ],
+    });
+    const ids = await resolveCategorizeScope(env, 'u1', 'untagged');
+    expect(ids.sort()).toEqual(['b1', 'b3']);
+  });
+
   it('respects explicit ids while still skipping browser_folder rows', async () => {
     const { env } = makeEnv({
       bookmarks: [bookmark('b1'), bookmark('b2'), bookmark('b3')],

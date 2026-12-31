@@ -28,11 +28,26 @@ export interface AiReadinessInput {
   autoSummarize: boolean;
 }
 
-export function aiReadiness(input: AiReadinessInput): string[] {
+/**
+ * Provider + key + model only — mirrors `isModelConfigured`.
+ *
+ * Explicit batch actions (AI 整理 page) need exactly these three; the
+ * per-save automation toggles are NOT part of this check. Used by the settings
+ * banner so a user who configured a key but left both toggles off is not told
+ * "模型未接入" when manual organising actually works.
+ */
+export function modelConfigMissing(
+  input: Pick<AiReadinessInput, 'provider' | 'hasApiKey' | 'tempKeyPresent' | 'model'>,
+): string[] {
   const missing: string[] = [];
   if (input.provider === 'none') missing.push('未选择服务商');
   if (!input.hasApiKey && !input.tempKeyPresent) missing.push('未配置 API Key');
-  if (!input.model) missing.push('未填写模型名称');
+  if (!input.model || !input.model.trim()) missing.push('未填写模型名称');
+  return missing;
+}
+
+export function aiReadiness(input: AiReadinessInput): string[] {
+  const missing = modelConfigMissing(input);
   if (!input.autoTag && !input.autoSummarize) missing.push('自动摘要/自动打标签均未开启');
   return missing;
 }

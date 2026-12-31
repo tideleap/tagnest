@@ -1,6 +1,7 @@
 import type { Env } from '../env';
 import type { CategoryTreeNode, CategoryWritebackPage } from '../../../shared/types';
 import { cycleNodeIds } from '../../../shared/tagCycle';
+import { UNCATEGORIZED_NAME } from '../../../shared/categoryScheme';
 import { colorForName, D1_IN_CHUNK, D1_MAX_PARAMS, ensureTags, PRIVATE_BOOKMARK_CLAUSE, promotePendingTags, queryInChunks, withD1Retry } from '../db';
 import { hostOf } from '../urlkey';
 import { newId, nowIso } from '../ids';
@@ -1078,11 +1079,20 @@ export async function resolveCategorizeScope(
     return rows.results.map((r) => r.id);
   }
 
-  // For categorize, `untagged` means "no primary category yet" — the closest
-  // analogue to the tagging scope, expressed against the placement table.
+  // For categorize, `untagged` means "no real primary category yet" — the
+  // closest analogue to the tagging scope, expressed against the placement
+  // table. A placement rooted at 未分类 (an accepted fallback suggestion,
+  // typically 未分类 › 站点) does NOT count as categorised: otherwise a user who
+  // applied fallback results could never re-run the default scope on them.
   const uncategorizedClause =
     target === 'untagged'
-      ? `AND NOT EXISTS (SELECT 1 FROM bookmark_primary_category bpc WHERE bpc.bookmark_id = b.id)`
+      ? `AND NOT EXISTS (
+           SELECT 1 FROM bookmark_primary_category bpc
+             JOIN tags t ON t.id = bpc.tag_id
+             LEFT JOIN tags p ON p.id = t.parent_id
+            WHERE bpc.bookmark_id = b.id
+              AND COALESCE(p.name, t.name, '') <> '${UNCATEGORIZED_NAME}'
+         )`
       : '';
 
   const rows = await env.DB.prepare(

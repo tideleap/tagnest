@@ -136,7 +136,7 @@ const SAFE_THRESHOLD = 0.8;
 
 const SOURCE_LABEL: Record<string, string> = {
   model: '模型',
-  fallback: '域名兜底',
+  fallback: '规则兜底',
   taxonomy: '标签体系',
 };
 
@@ -379,6 +379,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
           isRename={isRename}
+          isCategory={isCategory}
         />
       ) : grouping === 'hierarchy' ? (
         <HierarchyGroupList
@@ -390,6 +391,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
           isRename={isRename}
+          isCategory={isCategory}
         />
       ) : (
         <BookmarkGroupList
@@ -550,6 +552,7 @@ function TopicGroupList({  groups,
   rejectByIds,
   decidePending,
   isRename,
+  isCategory = false,
 }: {
   groups: TopicGroup[];
   acceptOne: (item: AiSuggestion) => void;
@@ -559,7 +562,9 @@ function TopicGroupList({  groups,
   rejectByIds: (ids: string[]) => void;
   decidePending: boolean;
   isRename: boolean;
+  isCategory?: boolean;
 }) {
+  const unit = isCategory ? '领域' : '主题';
   return (
     <ul className="flex flex-col gap-3">
       {groups.map((tg) => (
@@ -580,7 +585,7 @@ function TopicGroupList({  groups,
                 disabled={decidePending}
                 onClick={() => rejectByIds(tg.items.map((i) => i.id))}
               >
-                忽略本主题
+                忽略本{unit}
               </Button>
               <Button
                 size="sm"
@@ -589,7 +594,7 @@ function TopicGroupList({  groups,
                 disabled={decidePending}
                 onClick={() => applyByIds(tg.items.map((i) => i.id))}
               >
-                应用本主题
+                应用本{unit}
               </Button>
             </div>
           </div>
@@ -621,6 +626,7 @@ function HierarchyGroupList({
   rejectByIds,
   decidePending,
   isRename,
+  isCategory = false,
 }: {
   groups: HierarchyGroup[];
   acceptOne: (item: AiSuggestion) => void;
@@ -630,7 +636,9 @@ function HierarchyGroupList({
   rejectByIds: (ids: string[]) => void;
   decidePending: boolean;
   isRename: boolean;
+  isCategory?: boolean;
 }) {
+  const unit = isCategory ? '领域' : '类';
   return (
     <ul className="flex flex-col gap-3">
       {groups.map((hg) => {
@@ -653,7 +661,7 @@ function HierarchyGroupList({
                   disabled={decidePending}
                   onClick={() => rejectByIds(allItems.map((i) => i.id))}
                 >
-                  忽略本类
+                  忽略本{unit}
                 </Button>
                 <Button
                   size="sm"
@@ -662,7 +670,7 @@ function HierarchyGroupList({
                   disabled={decidePending}
                   onClick={() => applyByIds(allItems.map((i) => i.id))}
                 >
-                  应用本类
+                  应用本{unit}
                 </Button>
               </div>
             </div>
@@ -1024,7 +1032,7 @@ function TagProposal({
             setDecided('accept');
             onAccept();
           }}
-          aria-label={`接受标签 ${item.tagName}`}
+          aria-label={`接受${isCategoryRow ? '分类' : '标签'} ${item.tagName}`}
           className="focus-ring rounded-xs p-1 text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-positive-soft hover:text-positive-ink"
         >
           <Check size={12} />
@@ -1035,7 +1043,7 @@ function TagProposal({
             setDecided('reject');
             onReject();
           }}
-          aria-label={`忽略标签 ${item.tagName}`}
+          aria-label={`忽略${isCategoryRow ? '分类' : '标签'} ${item.tagName}`}
           className="focus-ring rounded-xs p-1 text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink"
         >
           <X size={12} />

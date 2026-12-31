@@ -54,7 +54,7 @@ describe('SuggestionReview (CategorySync C2-2 category queue)', () => {
     const user = userEvent.setup();
     render(<SuggestionReview suggestions={[suggestion()]} kind="category" />);
 
-    await user.click(screen.getByRole('button', { name: /接受标签/ }));
+    await user.click(screen.getByRole('button', { name: /接受分类/ }));
     expect(decideMutate).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'accept', ids: ['s1'], kind: 'category' }),
     );
@@ -64,7 +64,7 @@ describe('SuggestionReview (CategorySync C2-2 category queue)', () => {
     const user = userEvent.setup();
     render(<SuggestionReview suggestions={[suggestion()]} kind="category" />);
 
-    await user.click(screen.getByRole('button', { name: /忽略标签/ }));
+    await user.click(screen.getByRole('button', { name: /忽略分类/ }));
     expect(decideMutate).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'reject', ids: ['s1'], kind: 'category' }),
     );

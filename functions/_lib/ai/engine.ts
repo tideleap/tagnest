@@ -544,7 +544,7 @@ export async function suggestForBookmarks(
     // degrades to domain fallback with NO error surfaced, which reads as
     // "the model works but only emits site names". Surface the reason instead.
     if (!modelContributed && !modelError && pending.length > 0) {
-      modelError = '模型已响应但未产出任何可用标签，修复重问后仍为空（提示规则过严或模型拒绝生成），本次使用域名兜底';
+      modelError = '模型已响应但未产出任何可用标签，修复重问后仍为空（提示规则过严或模型拒绝生成），本次使用域名派生兜底标签';
     }
 
     // Tag-quality governance (PRD-TAG-QUALITY-2026-08-30): one deterministic,
@@ -1217,10 +1217,11 @@ export async function categorizeBookmarks(
   let modelContributed = false;
   let fatal = false;
 
-  // Categorizing is content-first (C1-2): the model track runs whenever a
-  // model is configured. `autoTag` is the user's master switch for AI
-  // organisation; summarisation is irrelevant here.
-  const wantModel = Boolean(config && config.autoTag);
+  // Categorizing is content-first: the model track runs whenever a config is
+  // present. The batch path passes a config from `requireAutomation: false`
+  // (autoTag forced true); the save path only calls this when `config.autoTag`
+  // is on. So a non-null config is the only gate needed here.
+  const wantModel = Boolean(config);
 
   if (wantModel && config) {
     // 方案A: 分类不再抓整页正文。书签自带的「标题 + 网址 + 描述」已足够决定它
@@ -1305,10 +1306,10 @@ export async function categorizeBookmarks(
     // produced no usable placement for the whole slice → say why instead of
     // silently degrading to the domain fallback.
     if (!modelContributed && !modelError && pending.length > 0) {
-      modelError = '模型已响应但未产出任何可用分类（提示规则过严或模型拒绝生成），本次使用域名兜底';
+      modelError = '模型已响应但未产出任何可用分类（提示规则过严或模型拒绝生成），本次归入「未分类 › 站点」等待确认';
     }
   } else if (!config) {
-    modelError = '未配置可用的模型，使用域名派生兜底分类';
+    modelError = '未配置可用的模型，已按「未分类 › 站点」兜底';
   }
 
   // ---- Normalise, score, and guarantee a placement for every bookmark ----
@@ -1685,9 +1686,10 @@ export async function renameBookmarks(
   let modelError: string | null = null;
   let fatal = false;
 
-  // Renaming is content-first like the other modes: `autoTag` is the master
-  // switch for AI organisation. Without a config there is nothing to propose.
-  const wantModel = Boolean(config && config.autoTag);
+  // Renaming is content-first like the other modes: any non-null config runs
+  // the model (the batch path forces autoTag on; the save path only reaches
+  // here when autoTag is on). Without a config there is nothing to propose.
+  const wantModel = Boolean(config);
 
   if (wantModel && config) {
     // Rename cares about title + URL + description; a full page fetch adds

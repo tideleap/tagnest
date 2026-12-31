@@ -52,7 +52,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
     // A-4（第二轮审计）: 读取一次配置行并复用，避免 getEffectiveAiConfig 内部
     // 二次读 ai_settings + 二次解密。
     const row = await loadConfigRow(ctx.env, userId);
-    const effective = await getEffectiveAiConfig(ctx.env, userId, row);
+    const effective = await getEffectiveAiConfig(ctx.env, userId, row, { requireAutomation: false });
     const config = effective?.config ?? null;
     const vocab = await loadVocabulary(ctx.env, userId);
     const requested = new Set(Array.isArray(body.tagIds) ? body.tagIds : []);

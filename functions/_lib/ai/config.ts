@@ -130,15 +130,37 @@ export async function loadManagedEnabled(env: Env, userId: string): Promise<bool
  *
  * Shared by the backend gate and — mirrored in `src/lib/ai-readiness.ts` — the
  * settings UI, so the banner and the behaviour cannot disagree again.
+ *
+ * `isModelReady` describes the **per-save automation** gate: saving a bookmark
+ * only triggers automatic summarisation/tagging when at least one of the two
+ * toggles is on. Explicit batch actions (the AI 整理 page, re-analyse, alias
+ * generation) must NOT be gated by those per-save switches — a user who has
+ * configured provider + model + key can always run them; see
+ * {@link isModelConfigured}.
  */
-export function isModelReady(row: ConfigRow): boolean {
+export function isModelConfigured(row: ConfigRow): boolean {
   if (row.provider === 'none') return false;
   // A whitespace-only model name is not a usable model; without this a user who
   // pastes a stray space sees "ready" while every call 400s on an empty model.
   if (!row.model || !row.model.trim()) return false;
   if (!row.apiKey) return false;
+  return true;
+}
+
+export function isModelReady(row: ConfigRow): boolean {
+  if (!isModelConfigured(row)) return false;
   if (!row.autoTag && !row.autoSummarize) return false;
   return true;
+}
+
+export interface LoadAiConfigOptions {
+  /**
+   * When false, ignore the per-save automation toggles and return the config
+   * whenever provider + model + key are complete. Explicit batch callers
+   * (AI 整理 jobs, re-analyse, alias generation) pass false; the save-path
+   * enrichment keeps the default (true).
+   */
+  requireAutomation?: boolean;
 }
 
 /**
@@ -156,16 +178,22 @@ export async function loadAiConfig(
   env: Env,
   userId: string,
   preloadedRow?: ConfigRow,
+  options: LoadAiConfigOptions = {},
 ): Promise<AiConfig | null> {
   const row = preloadedRow ?? (await loadConfigRow(env, userId));
-  if (!isModelReady(row)) return null;
+  const usable =
+    options.requireAutomation === false ? isModelConfigured(row) : isModelReady(row);
+  if (!usable) return null;
 
   return {
     provider: row.provider,
     baseUrl: row.baseUrl,
     model: row.model,
     apiKey: row.apiKey as string,
-    autoTag: row.autoTag,
+    // Explicit batch callers (`requireAutomation: false`) asked for AI
+    // organisation directly, so the per-save auto-tag toggle must not suppress
+    // tag output; the engine keys `wantTags` / `applyItem` off `autoTag`.
+    autoTag: options.requireAutomation === false ? true : row.autoTag,
     autoSummarize: row.autoSummarize,
     autoApplyThreshold: row.autoApplyThreshold,
     maxTags: row.maxTags,

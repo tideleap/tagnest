@@ -4,7 +4,7 @@ import { requireUserId } from '../../_lib/auth';
 import { json } from '../../_lib/http';
 import {
   countPending,
-  isModelReady,
+  isModelConfigured,
   listJobs,
   loadConfigRow,
   loadFeedbackMetrics,
@@ -40,12 +40,19 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
          COUNT(*) AS total,
          SUM(CASE WHEN NOT EXISTS (
            SELECT 1 FROM bookmark_tags bt WHERE bt.bookmark_id = b.id
-         ) THEN 1 ELSE 0 END) AS untagged
+         ) THEN 1 ELSE 0 END) AS untagged,
+         SUM(CASE WHEN NOT EXISTS (
+           SELECT 1 FROM bookmark_primary_category bpc
+             JOIN tags t ON t.id = bpc.tag_id
+             LEFT JOIN tags p ON p.id = t.parent_id
+            WHERE bpc.bookmark_id = b.id
+              AND COALESCE(p.name, t.name, '') <> '未分类'
+         ) THEN 1 ELSE 0 END) AS uncategorized
        FROM bookmarks b
       WHERE b.user_id = ? AND b.deleted_at IS NULL AND ${PRIVATE_BOOKMARK_CLAUSE}`,
     )
       .bind(userId)
-      .first<{ total: number; untagged: number }>(),
+      .first<{ total: number; untagged: number; uncategorized: number }>(),
 
     // Provenance split. Joined through bookmarks so trashed items do not
     // inflate either side.
@@ -74,9 +81,12 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
   ]);
 
   const overview: AiOverview = {
-    modelReady: isModelReady(row),
+    // Explicit organising needs a configured provider + model + key; the
+    // per-save automation toggles do not gate it (mirrors /run).
+    modelReady: isModelConfigured(row),
     pendingSuggestions: pending,
     untaggedBookmarks: Number(counts?.untagged ?? 0),
+    uncategorizedBookmarks: Number(counts?.uncategorized ?? 0),
     totalBookmarks: Number(counts?.total ?? 0),
     aiTagLinks: Number(provenance?.ai ?? 0),
     userTagLinks: Number(provenance?.user_made ?? 0),

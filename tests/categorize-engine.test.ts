@@ -73,7 +73,7 @@ describe('categorizeBookmarks — basics', () => {
     );
     expect(out.engine).toBe('fallback');
     expect(out.uncovered).toBe(1);
-    expect(out.modelError).toContain('域名派生兜底');
+    expect(out.modelError).toContain('未分类 › 站点');
     expect(out.results[0].category?.path).toEqual(['未分类', 'GitHub']);
     // C1-5: fallback results are forced into the review queue.
     expect(out.results[0].category?.needsReview).toBe(true);
@@ -107,6 +107,18 @@ describe('categorizeBookmarks — basics', () => {
     expect(cat?.needsReview).toBe(false);
     expect(cat?.source).toBe('model');
     expect(cat?.reason).toBe('React 官方教程');
+  });
+
+  it('runs the model even when autoTag is off (explicit batch path bypasses per-save toggles)', async () => {
+    mockedCall.mockResolvedValue({ ok: true, text: MODEL_JSON });
+    const out = await categorizeBookmarks(
+      [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
+      { vocab, config: { ...modelConfig, autoTag: false, autoSummarize: false } },
+    );
+    expect(mockedCall).toHaveBeenCalled();
+    expect(out.engine).toBe('model');
+    expect(out.results[0].category?.path).toEqual(['开发技术', 'React']);
+    expect(out.uncovered).toBe(0);
   });
 
   it('reuses an existing site node when the vocabulary already has it', async () => {

@@ -425,10 +425,26 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
           (b) => !state.bookmark_primary_category.some((p) => p.bookmark_id === b.id && p.source === 'browser_folder'),
         );
       }
-      // resolveCategorizeScope `untagged`: skip bookmarks that already have a
-      // primary category. This exact clause (no `AND BPC.SOURCE`) is unique to it.
-      if (sql.includes('NOT EXISTS (SELECT 1 FROM BOOKMARK_PRIMARY_CATEGORY BPC WHERE BPC.BOOKMARK_ID = B.ID)')) {
-        rows = rows.filter((b) => !state.bookmark_primary_category.some((p) => p.bookmark_id === b.id));
+      // resolveCategorizeScope `untagged`: skip bookmarks that already hold a
+      // real (non-未分类) primary category. A placement rooted at 未分类 still
+      // counts as needing classification, so fallback results can be re-run.
+      if (sql.includes("COALESCE(P.NAME, T.NAME, '') <> '未分类'")) {
+        const rootName = (p: { tag_id: string | null }): string | null => {
+          if (!p.tag_id) return null;
+          const leaf = state.tags.find((t) => t.id === p.tag_id);
+          if (!leaf) return null;
+          if (leaf.parent_id) {
+            const parent = state.tags.find((t) => t.id === leaf.parent_id);
+            if (parent) return parent.name;
+          }
+          return leaf.name;
+        };
+        rows = rows.filter(
+          (b) =>
+            !state.bookmark_primary_category.some(
+              (p) => p.bookmark_id === b.id && rootName(p) !== '未分类',
+            ),
+        );
       }
       return rows.map((b) => ({ id: b.id }));
     }

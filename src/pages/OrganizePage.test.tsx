@@ -46,6 +46,8 @@ vi.mock('@/hooks/queries/organize', () => ({
       modelReady: true,
       pendingSuggestions: 3,
       untaggedBookmarks: 10,
+
+      uncategorizedBookmarks: 10,
       totalBookmarks: 100,
     },
   }),

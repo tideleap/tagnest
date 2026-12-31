@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../functions/_lib/env';
 import { onRequestGet as treeHandler } from '../functions/api/category/tree';
 import { onRequestPost as assignHandler } from '../functions/api/category/assign';
@@ -390,6 +390,74 @@ describe('POST /api/ai/jobs kind=categorize', () => {
  * ------------------------------------------------------------------ */
 
 describe('POST /api/ai/jobs/:id/run — categorize', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('calls the configured model even when per-save automation toggles are off', async () => {
+    // Regression: getEffectiveAiConfig used to require autoTag||autoSummarize,
+    // so a user with provider+model+key but both toggles off got every
+    // categorize slice silently degraded to 未分类 › 站点 fallback.
+    const seed = baseSeed();
+    seed.ai_settings = [
+      {
+        user_id: USER,
+        provider: 'openai',
+        base_url: null,
+        model: 'gpt-4o-mini',
+        api_key_encrypted: 'sk-test',
+        auto_tag: 0,
+        auto_summarize: 0,
+        auto_apply_threshold: 1,
+        heuristics_enabled: 1,
+        max_tags: 4,
+      },
+    ];
+    seed.ai_jobs = [
+      {
+        id: 'cj1', user_id: USER, kind: 'categorize', status: 'queued',
+        scope: JSON.stringify({ target: 'ids', ids: ['b1'] }),
+        total: 1, processed: 0, suggested: 0, failed: 0,
+        engine: null, error: null,
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+        prompt_version: null,
+      },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    results: [
+                      { i: 1, domain: '开发技术', confidence: 0.92, reason: 'React 官方教程', needsReview: false },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+    );
+    const { env, state } = makeAiEnv(seed);
+
+    const res = await runHandler(runCtx(env, 'cj1'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { engine: string; suggested: number; modelError: string | null };
+    expect(body.engine).toBe('model');
+    expect(body.modelError).toBeNull();
+    expect(body.suggested).toBe(1);
+
+    const cat = state.tag_suggestions.find((s) => s.kind === 'category')!;
+    expect(cat.tag_name).toBe('开发技术 > React');
+    expect(cat.source).toBe('model');
+  });
+
   it('processes bookmarks via fallback engine and saves category suggestions', async () => {
     const seed = baseSeed();
     // Seed a queued categorize job with b1 in scope.

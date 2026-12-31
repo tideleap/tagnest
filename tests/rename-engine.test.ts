@@ -70,14 +70,21 @@ describe('renameBookmarks — basics', () => {
     expect(out.unchanged).toBe(0);
   });
 
-  it('honours the autoTag master switch: off means no model, no suggestions', async () => {
+  it('runs the model whenever a config is present, even with autoTag off (explicit batch path)', async () => {
+    // The per-save autoTag toggle must not silence an explicit rename run: the
+    // batch caller passes a config from `requireAutomation: false`, and the
+    // engine treats any non-null config as "model requested".
+    mockedCall.mockResolvedValue({
+      ok: true,
+      text: JSON.stringify({ results: [row(1, 'GitHub')] }),
+    });
     const out = await renameBookmarks(
       [{ id: 'b1', url: 'https://github.com/', title: '首页' }],
       { config: { ...modelConfig, autoTag: false } },
     );
-    expect(mockedCall).not.toHaveBeenCalled();
-    expect(out.engine).toBe('none');
-    expect(out.results[0].rename).toBeNull();
+    expect(mockedCall).toHaveBeenCalled();
+    expect(out.engine).toBe('model');
+    expect(out.results[0].rename?.title).toBe('GitHub');
   });
 });
 

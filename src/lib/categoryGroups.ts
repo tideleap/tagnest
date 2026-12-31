@@ -1,4 +1,5 @@
 import type { Bookmark, Tag } from '@shared/types';
+import { UNCATEGORIZED_NAME } from '@shared/categoryScheme';
 
 /**
  * Client-side two-level category grouping for the Library's "分类" view.
@@ -225,11 +226,23 @@ export function buildPrimaryCategoryGroups(
   /** Bookmarks whose path root no longer exists in the tag tree. */
   const detached = new Map<string, { pathLabel: string; items: Bookmark[] }>();
   const untagged: Bookmark[] = [];
+  /**
+   * Placements rooted at 未分类 (accepted fallback suggestions, typically
+   * `未分类 › 站点`). They are folded into the synthetic untagged group so the
+   * view never shows two groups both named 未分类; the site sub-paths become
+   * child buckets of that single group.
+   */
+  const untaggedPlacements: Array<{ bookmark: Bookmark; site: string | null }> = [];
 
   for (const b of bookmarks) {
     const path = primaryCategoryByBookmark.get(b.id);
     if (!path || path.length === 0) {
       untagged.push(b);
+      continue;
+    }
+
+    if (path[0] === UNCATEGORIZED_NAME) {
+      untaggedPlacements.push({ bookmark: b, site: path[1] ?? null });
       continue;
     }
 
@@ -296,13 +309,28 @@ export function buildPrimaryCategoryGroups(
 
   groups.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
 
-  if (untagged.length > 0) {
+  const untaggedSiteBuckets = new Map<string, Bookmark[]>();
+  for (const p of untaggedPlacements) {
+    if (!p.site) continue;
+    const list = untaggedSiteBuckets.get(p.site) ?? [];
+    list.push(p.bookmark);
+    untaggedSiteBuckets.set(p.site, list);
+  }
+  const untaggedChildren: CategoryChildGroup[] = [...untaggedSiteBuckets.entries()]
+    .map(([name, items]) => ({ id: `__untagged:${name}`, name, colorIndex: 0, items }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+  const untaggedDirect = [
+    ...untagged,
+    ...untaggedPlacements.filter((p) => !p.site).map((p) => p.bookmark),
+  ];
+
+  if (untaggedDirect.length > 0 || untaggedChildren.length > 0) {
     groups.push({
       id: UNTAGGED_GROUP_ID,
-      name: '未分类',
+      name: UNCATEGORIZED_NAME,
       colorIndex: 0,
-      directItems: untagged,
-      children: [],
+      directItems: untaggedDirect,
+      children: untaggedChildren,
     });
   }
 

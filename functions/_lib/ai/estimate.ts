@@ -2,7 +2,7 @@ import type { Env } from '../env';
 import type { AiJobEstimate } from '../../../shared/types';
 import { BATCH_SIZE, buildCategorizePrompt, buildCoarsePrompt, buildRenamePrompt, buildTaggingPrompt } from './prompt';
 import { MAX_OUTPUT_TOKENS, RETRY_MAX_ATTEMPTS } from './providers';
-import { isModelReady, loadConfigRow, loadVocabulary } from './config';
+import { isModelConfigured, loadConfigRow, loadVocabulary } from './config';
 import { MAX_JOB_ITEMS, RUN_CHUNK_LEGACY, loadBookmarkInputs, resolveCategorizeScope, resolveScope } from './store';
 import type { JobScope } from './store';
 
@@ -71,7 +71,7 @@ export function representativeOutput(
  */
 export function representativeCategorizeOutput(batchSize: number): string {
   const item =
-    '{"i":1,"category":"这是一个代表性的一级分类名称","subcategory":"代表性的二级分类","confidence":0.85,"reason":"不超过二十四个字的归类理由说明","isNew":false,"needsReview":false}';
+    '{"i":1,"domain":"开发技术","confidence":0.85,"reason":"不超过二十四个字的归属理由说明","needsReview":false}';
   const items = Array.from({ length: Math.max(1, batchSize) }, () => item).join(',');
   return `{"results":[${items}]}`;
 }
@@ -132,7 +132,9 @@ export async function estimateJob(
   const chunks = Math.ceil(bookmarks / RUN_CHUNK_LEGACY);
 
   const row = await loadConfigRow(env, userId);
-  const modelReady = isModelReady(row);
+  // Batch estimate mirrors what /run will actually do: a configured model
+  // always runs, regardless of the per-save automation toggles.
+  const modelReady = isModelConfigured(row);
 
   let estimatedInputTokens = 0;
   let estimatedOutputTokens = 0;

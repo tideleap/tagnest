@@ -204,7 +204,11 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   // 预算给模型调用（详见 billing.ts getEffectiveAiConfig 注释）。
   const row = await loadConfigRow(ctx.env, userId);
   const local = toLocalConfig(row);
-  const effective = await getEffectiveAiConfig(ctx.env, userId, row);
+  // Explicit batch run: provider + model + key is enough. The per-save
+  // automation toggles (autoTag / autoSummarize) must not silence a run the
+  // user explicitly started — they used to make every categorize slice fall
+  // back to 未分类 › 站点 with the model never called.
+  const effective = await getEffectiveAiConfig(ctx.env, userId, row, { requireAutomation: false });
   const config = effective?.config ?? null;
 
   // Vocabulary is also re-read per slice, so tags accepted from the previous
