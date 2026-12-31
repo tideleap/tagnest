@@ -2219,10 +2219,9 @@
         { "type": "grep", "path": "functions/_lib/health.ts", "pattern": "CF_PAGES_COMMIT_SHA" },
         { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "线上构建" },
         { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "github.com/tideleap/tagnest" },
-        { "type": "grep", "path": "vite.config.ts", "pattern": "__APP_COMMIT__" },
-        { "type": "grep", "path": ".github/workflows/deploy.yml", "pattern": "commit-hash" }
+        { "type": "grep", "path": "vite.config.ts", "pattern": "__APP_COMMIT__" }
       ],
-      "note": "/api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，部署工作流显式传 --commit-hash）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。"
+      "note": "/api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，wrangler 部署时自动附带 git 提交元数据）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。"
     }
   ]
 }
