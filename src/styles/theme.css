@@ -19,9 +19,15 @@
     'Inter var', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
   --font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
-  /* Atelier display faces — additive tokens; ordinary UI keeps --font-sans. */
-  --font-display: 'Space Grotesk', 'Inter var', 'Inter', -apple-system, sans-serif;
-  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  /* Atelier display faces — additive tokens; ordinary UI keeps --font-sans.
+     Bricolage Grotesque gives the display layer a real editorial voice
+     (variable 600–800); Instrument Serif italic is the Latin accent, and the
+     CJK serif fallback (Noto Serif SC → Songti → SimSun) carries the same
+     voice for Chinese headlines. */
+  --font-display: 'Bricolage Grotesque', 'Inter var', -apple-system, sans-serif;
+  --font-serif:
+    'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia,
+    'Times New Roman', serif;
 
   /* Six steps. Deliberately no 3xl/4xl — headings never need to shout. */
   --text-2xs: 0.6875rem;
@@ -71,16 +77,21 @@
 
   /* ---- Elevation: four steps only ----------------------------------
    * Layered soft shadows: a tight low-alpha edge + a wide diffuse second
-   * layer. That two-layer spread is what makes it feel "lifted" rather
-   * than a hard hairline. `glow` is the warm brand halo for key CTAs.
+   * layer, plus a 1px inner top light (`--paper-edge`) so raised surfaces
+   * read as lit from above instead of flat pasted rectangles. That inner
+   * highlight is what gives cards, glass panels and modals their "paper"
+   * quality across all five themes.
    */
-  --shadow-raised: 0 1px 2px 0 rgb(16 14 10 / 0.05);
+  --shadow-raised: inset 0 1px 0 0 var(--paper-edge), 0 1px 2px 0 rgb(16 14 10 / 0.05);
   --shadow-float:
-    0 2px 4px -1px rgb(16 14 10 / 0.04), 0 10px 22px -8px rgb(16 14 10 / 0.12);
+    inset 0 1px 0 0 var(--paper-edge), 0 2px 4px -1px rgb(16 14 10 / 0.04),
+    0 10px 22px -8px rgb(16 14 10 / 0.12);
   --shadow-overlay:
-    0 4px 8px -2px rgb(16 14 10 / 0.06), 0 20px 36px -12px rgb(16 14 10 / 0.16);
+    inset 0 1px 0 0 var(--paper-edge), 0 4px 8px -2px rgb(16 14 10 / 0.06),
+    0 20px 36px -12px rgb(16 14 10 / 0.16);
   --shadow-modal:
-    0 8px 14px -6px rgb(16 14 10 / 0.08), 0 32px 64px -16px rgb(16 14 10 / 0.22);
+    inset 0 1px 0 0 var(--paper-edge), 0 8px 14px -6px rgb(16 14 10 / 0.08),
+    0 32px 64px -16px rgb(16 14 10 / 0.22);
   --shadow-glow: 0 8px 26px -8px color-mix(in oklab, var(--p-brand) 38%, transparent);
 
   /* ---- Elevation（密集数据视图专用）------------------------------
@@ -279,6 +290,11 @@
      with the --color-scrim-* overlay family above). */
   --p-auth-gradient-end: #0b0f1a;
 
+  /* Inner top light for raised surfaces (paper edge). Not a --p-* palette
+     token: it never participates in theme-consistency checks, it only tunes
+     how the elevation ladder catches light per scheme. */
+  --paper-edge: rgb(255 255 255 / 0.9);
+
   color-scheme: light;
 }
 
@@ -356,6 +372,8 @@
 
   --p-focus: #818CF8;
   --p-focus: oklch(0.680 0.158 276.9);
+
+  --paper-edge: rgb(255 255 255 / 0.07);
 
   color-scheme: dark;
 }
@@ -435,6 +453,8 @@
 
   --p-focus: #4eccd3;
   --p-focus: oklch(0.78 0.11 200);
+
+  --paper-edge: rgb(255 255 255 / 0.06);
 
   --font-sans:
     'Inter var', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC',

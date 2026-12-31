@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { RotateCw, X } from 'lucide-react';
+import { RotateCw, TriangleAlert, X } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { TAG_COLOR_COUNT } from '@shared/types';
 import { Button } from './Button';
@@ -72,10 +72,13 @@ const TAG_HUES = [62, 145, 205, 262, 320, 18, 95, 240];
 
 export function tagColorVars(colorIndex: number) {
   const hue = TAG_HUES[((colorIndex % TAG_COLOR_COUNT) + TAG_COLOR_COUNT) % TAG_COLOR_COUNT];
+  // Low-chroma pastels: each tag keeps its hue identity (and the 8-hue
+  // separation) without turning a wall of chips into a rainbow that fights
+  // the ink-and-paper palette.
   return {
-    '--tag-bg': `oklch(0.955 0.035 ${hue})`,
-    '--tag-fg': `oklch(0.44 0.12 ${hue})`,
-    '--tag-dot': `oklch(0.63 0.15 ${hue})`,
+    '--tag-bg': `oklch(0.955 0.022 ${hue})`,
+    '--tag-fg': `oklch(0.42 0.085 ${hue})`,
+    '--tag-dot': `oklch(0.6 0.105 ${hue})`,
   } as React.CSSProperties;
 }
 
@@ -386,11 +389,7 @@ export function QueryErrorState({
     >
       <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-critical-soft text-critical shadow-raised">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-critical shadow-raised">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-            <path d="M12 9v4" />
-            <path d="M12 17h.01" />
-          </svg>
+          <TriangleAlert size={18} aria-hidden />
         </span>
       </span>
       <h3 className="atelier-display atelier-display--3 text-ink">加载失败</h3>

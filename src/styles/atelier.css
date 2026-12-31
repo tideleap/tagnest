@@ -7,25 +7,31 @@
  * kinetic type, physics reveals) without touching the existing `--p-*` tokens,
  * so every one of the five themes keeps working.
  *
- * Visual direction: "Editorial Kinetic" — confident fluid display type, thin
- * rules, mono section indices, a generative canvas, a magnetic cursor, and
- * motion that respects prefers-reduced-motion everywhere.
+ * Visual direction: "Editorial Ink" — paper-white surfaces with a lit top
+ * edge, hairline rules, mono section indices, Bricolage display numerals, a
+ * Ming/Song serif for the single emphatic CJK phrase, a restrained indigo
+ * accent (no rainbow tiles, no purple gradient buttons), and motion that
+ * respects prefers-reduced-motion everywhere.
  */
 
 :root {
-  --font-display: 'Space Grotesk', 'Inter var', 'Inter', -apple-system, sans-serif;
-  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-display: 'Bricolage Grotesque', 'Inter var', -apple-system, sans-serif;
+  --font-serif:
+    'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia,
+    'Times New Roman', serif;
 
   /* Spring-ish easing for the physics reveals. */
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-inout: cubic-bezier(0.65, 0.05, 0.36, 1);
 
   /* Display scale — fluid, clamped. Much larger than the app's `text-*` scale
-     but gated behind dedicated classes so ordinary UI never grows. */
-  --display-1: clamp(2.75rem, 1.4rem + 6.4vw, 7rem);
-  --display-2: clamp(2.25rem, 1.3rem + 4.6vw, 5rem);
-  --display-3: clamp(1.75rem, 1.1rem + 2.8vw, 3.25rem);
-  --tracking-tightest: -0.045em;
+     but gated behind dedicated classes so ordinary UI never grows. The CJK
+     min/max are deliberately tighter than the old Latin-only ramp so a
+     nine-character Chinese headline never overflows a 320px phone. */
+  --display-1: clamp(2.35rem, 1.15rem + 5.4vw, 5.75rem);
+  --display-2: clamp(2rem, 1.2rem + 3.8vw, 4.25rem);
+  --display-3: clamp(1.7rem, 1.2rem + 2.1vw, 2.85rem);
+  --tracking-tightest: -0.03em;
 }
 
 /* ------------------------------------------------------------------ */
@@ -33,26 +39,39 @@
 /* ------------------------------------------------------------------ */
 .atelier-display {
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 700;
+  font-optical-sizing: auto;
   letter-spacing: var(--tracking-tightest);
-  line-height: 0.94;
+  /* 0.94 was tuned for Latin ascenders; CJK glyphs fill the em box top to
+     bottom, so anything under ~1.0 makes stacked lines collide. 1.04 keeps
+     the display block tight without clipping. */
+  line-height: 1.04;
   text-wrap: balance;
 }
 .atelier-display--1 { font-size: var(--display-1); }
 .atelier-display--2 { font-size: var(--display-2); }
 .atelier-display--3 { font-size: var(--display-3); }
 
-/* Editorial serif accent — use for a single emphatic word. */
+/* Editorial serif accent — use for a single emphatic phrase. `font-synthesis:
+   none` is the key: Latin gets the real Instrument Serif italic, while CJK
+   glyphs (which have no italic cut) stay upright in Noto Serif SC instead of
+   being faux-obliqued by the browser. */
 .atelier-serif {
   font-family: var(--font-serif);
   font-style: italic;
-  font-weight: 400;
+  font-weight: 600;
+  font-synthesis: none;
   letter-spacing: -0.01em;
 }
 
-/* Gradient text (brand → accent), clipped. */
+/* Gradient text (ink → brand → accent), clipped. */
 .atelier-gradient-text {
-  background-image: linear-gradient(115deg, var(--color-brand), var(--color-brand-accent));
+  background-image: linear-gradient(
+    102deg,
+    var(--color-brand-ink) 0%,
+    var(--color-brand) 54%,
+    color-mix(in oklab, var(--color-brand) 55%, var(--color-brand-accent)) 100%
+  );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -65,44 +84,51 @@
   text-stroke: 1.4px color-mix(in oklab, var(--color-ink) 42%, transparent);
 }
 
-/* Mono section index — "01 / 04" style labels. */
-.atelier-index {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--color-ink-faint);
-  font-variant-numeric: tabular-nums;
+/* Mono section index — "01 / 04" style labels.
+   Layered under `components` so per-instance colour utilities
+   (e.g. `text-brand-ink`) can override the default without `!important`. */
+@layer components {
+  .atelier-index {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .atelier-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-brand-ink);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65em;
+  }
+  .atelier-eyebrow::before {
+    content: '';
+    width: 1.5rem;
+    height: 1px;
+    background: var(--color-brand-accent);
+    display: inline-block;
+  }
 }
 
-.atelier-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.26em;
-  text-transform: uppercase;
-  color: var(--color-brand-ink);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6em;
-}
-.atelier-eyebrow::before {
-  content: '';
-  width: 1.8rem;
-  height: 1px;
-  background: var(--color-brand-accent);
-  display: inline-block;
-}
-
-/* Thin rule that draws itself in when revealed. */
+/* Thin rule that draws itself in when revealed. Asymmetric: solid at the
+   left margin, dissolving to the right — reads like a printed masthead rule
+   rather than a centred divider. */
 .atelier-rule {
   height: 1px;
   width: 100%;
   background: linear-gradient(
     90deg,
-    transparent,
-    var(--color-line-strong) 18%,
-    var(--color-line-strong) 82%,
-    transparent
+    var(--color-line-strong) 0%,
+    var(--color-line) 38%,
+    transparent 100%
   );
 }
 
@@ -150,17 +176,17 @@
 /* ------------------------------------------------------------------ */
 .reveal {
   opacity: 0;
-  transform: translateY(26px);
+  transform: translateY(18px);
   transition:
-    opacity 0.9s var(--ease-spring),
-    transform 0.9s var(--ease-spring),
-    filter 0.9s var(--ease-spring);
+    opacity 0.72s var(--ease-spring),
+    transform 0.72s var(--ease-spring),
+    filter 0.72s var(--ease-spring);
   transition-delay: var(--rv-delay, 0ms);
   will-change: opacity, transform;
 }
-.reveal--blur { filter: blur(14px); }
-.reveal--scale { transform: translateY(20px) scale(0.94); }
-.reveal--rotate { transform: translateY(24px) rotate(-1.6deg); }
+.reveal--blur { filter: blur(8px); }
+.reveal--scale { transform: translateY(16px) scale(0.96); }
+.reveal--rotate { transform: translateY(18px) rotate(-1.2deg); }
 .reveal.is-visible {
   opacity: 1;
   transform: none;
@@ -170,11 +196,11 @@
 /* Stagger helper: children fade/rise in sequence (set --rv-i per child). */
 .reveal-stagger > * {
   opacity: 0;
-  transform: translateY(22px);
+  transform: translateY(14px);
   transition:
-    opacity 0.7s var(--ease-spring),
-    transform 0.7s var(--ease-spring);
-  transition-delay: calc(var(--rv-i, 0) * 70ms);
+    opacity 0.6s var(--ease-spring),
+    transform 0.6s var(--ease-spring);
+  transition-delay: calc(var(--rv-i, 0) * 60ms);
 }
 .reveal-stagger.is-visible > * {
   opacity: 1;
@@ -281,9 +307,9 @@
 
 /* Rich glass used by the immersive auth split + overlays. */
 .atelier-glass {
-  background: color-mix(in oklab, var(--color-surface) 72%, transparent);
-  backdrop-filter: blur(20px) saturate(1.4);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  background: color-mix(in oklab, var(--color-surface) 76%, transparent);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
   border: 1px solid color-mix(in oklab, var(--color-line) 80%, transparent);
 }
 
@@ -348,8 +374,8 @@
 /* ------------------------------------------------------------------ */
 .atelier-wordmark {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 
 /* Nav row — active pill with brand outline + animated left accent bar.
@@ -408,11 +434,11 @@
 /* Sidebar section label. */
 .nav-section {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.28em;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--color-ink-soft);
+  color: var(--color-ink-muted);
 }
 
 /* Topbar search — editorial capsule. */
@@ -423,9 +449,13 @@
   height: 2.5rem;
   padding: 0 0.75rem;
   border-radius: 9999px;
-  background: color-mix(in oklab, var(--color-surface) 80%, transparent);
+  background: color-mix(in oklab, var(--color-surface) 78%, transparent);
   border: 1px solid var(--color-line);
+  box-shadow: inset 0 1px 2px color-mix(in oklab, var(--color-ink) 5%, transparent);
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.atelier-search:hover {
+  border-color: var(--color-line-strong);
 }
 .atelier-search:focus-within {
   border-color: var(--color-brand);

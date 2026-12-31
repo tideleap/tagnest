@@ -13,13 +13,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!--
-      Only the weights actually consumed ship here: `atelier-display` is
-      fixed at 600, `atelier-wordmark` at 700, and Instrument Serif appears
-      exactly once as an italic accent. The original 400/500 weights and the
-      upright serif were dead weight — three extra cross-origin font files.
+      Type system:
+        - Bricolage Grotesque (variable 600–800) — display + wordmark + numerals.
+        - Instrument Serif italic — Latin accent only (CJK falls through to Noto
+          Serif SC, which ships as unicode-range slices so only used glyphs load).
+        - Noto Serif SC 600 — the CJK display serif that gives the editorial voice.
+        - JetBrains Mono 400/500 — mono indices / eyebrows (was falling back to
+          system Consolas before).
     -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Instrument+Serif:ital@1&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Serif:ital@1&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@600&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

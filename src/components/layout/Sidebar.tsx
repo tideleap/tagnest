@@ -538,7 +538,7 @@ function BrandMark({ mode }: { mode: LabelMode }) {
       <span className="logo-breathe grow-0">
         <Logo size={size} />
       </span>
-      <span className={cx('truncate text-lg atelier-wordmark text-ink', LABEL_VISIBILITY[mode])}>TagNest</span>
+      <span className={cx('truncate text-xl atelier-wordmark text-ink', LABEL_VISIBILITY[mode])}>TagNest</span>
     </span>
   );
 }

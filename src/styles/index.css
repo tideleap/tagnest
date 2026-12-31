@@ -23,6 +23,9 @@
     font-family: var(--font-sans);
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
+    font-kerning: normal;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -46,7 +49,7 @@
   h3,
   h4 {
     font-weight: 600;
-    letter-spacing: -0.011em;
+    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
@@ -160,8 +163,30 @@
   .card-float {
     box-shadow: var(--shadow-float);
   }
+  /* Brand fill — "lit from above" instead of the flat indigo→violet sweep:
+     a soft top sheen over a gradient that stays brand for most of its run
+     and only kisses the AI accent at the far corner. */
   .brand-grad {
-    background-image: linear-gradient(135deg, var(--color-brand) 0%, var(--color-brand-accent) 100%);
+    background-image:
+      linear-gradient(180deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0) 46%, rgb(0 0 0 / 0.1) 100%),
+      linear-gradient(
+        135deg,
+        var(--color-brand) 0%,
+        var(--color-brand) 52%,
+        color-mix(in oklab, var(--color-brand) 62%, var(--color-brand-accent)) 100%
+      );
+  }
+
+  /* Paper surface — the shared card treatment: a 1px vertical tint from the
+     surface down toward the canvas, so white cards stop reading as pasted-on
+     rectangles. Pairs with `border border-line shadow-raised` (the raised
+     shadow carries the 1px inner top light from `--paper-edge`). */
+  .surface-paper {
+    background-image: linear-gradient(
+      180deg,
+      var(--p-surface) 0%,
+      color-mix(in oklab, var(--p-surface) 88%, var(--p-canvas)) 100%
+    );
   }
 
   /* Interactive bookmark card: rises with a soft shadow on hover. Kept
@@ -200,8 +225,8 @@
    * does not support it. */
   .glass {
     background-color: var(--color-glass);
-    backdrop-filter: blur(14px) saturate(1.4);
-    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.45);
+    -webkit-backdrop-filter: blur(18px) saturate(1.45);
   }
   /* ================================================================
    * 玻璃阶梯 —— bg + blur 必须成对，故封装为工具类而非裸 token。
@@ -513,20 +538,6 @@
   }
   .card-halo:hover::after {
     opacity: 1;
-  }
-
-  /* Gradient edge for a key CTA on hover — a slightly stronger, animated glow
-     reserved for the primary button. */
-  @keyframes tn-glow-pulse {
-    0%, 100% {
-      box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-accent) 40%, transparent);
-    }
-    50% {
-      box-shadow: 0 0 18px 2px color-mix(in oklab, var(--color-brand-accent) 30%, transparent);
-    }
-  }
-  .cta-glow:hover {
-    animation: tn-glow-pulse 1.6s ease-in-out infinite;
   }
 }
 

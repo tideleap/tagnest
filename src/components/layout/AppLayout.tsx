@@ -50,19 +50,17 @@ export function AppLayout() {
           className="absolute inset-0"
           style={{
             backgroundImage: 'radial-gradient(currentColor 1px, transparent 1px)',
-            backgroundSize: '26px 26px',
+            backgroundSize: '28px 28px',
             color: 'var(--color-brand-ink)',
-            opacity: 0.05,
-            maskImage: 'radial-gradient(ellipse 60% 60% at 50% 0%, #000 40%, transparent 100%)',
+            opacity: 0.035,
+            maskImage: 'radial-gradient(ellipse 60% 55% at 50% 0%, #000 30%, transparent 100%)',
             WebkitMaskImage:
-              'radial-gradient(ellipse 60% 60% at 50% 0%, #000 40%, transparent 100%)',
+              'radial-gradient(ellipse 60% 55% at 50% 0%, #000 30%, transparent 100%)',
           }}
         />
         {/* warm corner washes */}
         <div className="absolute -left-24 -top-32 h-96 w-96 rounded-full bg-brand-wash blur-[90px]" />
         <div className="absolute right-[-8rem] top-16 h-80 w-80 rounded-full bg-brand-tint blur-[100px]" />
-        {/* a low, centred geometric accent to ground the page */}
-        <div className="absolute bottom-[-10rem] right-1/4 h-80 w-80 rounded-full border border-line-soft blur-[2px]" />
       </div>
 
       {/* Cursor-following ambient light — desktop + smooth pointer only. */}

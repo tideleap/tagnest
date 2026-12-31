@@ -16,7 +16,7 @@ const VARIANT: Record<ButtonVariant, string> = {
   // the two "weight-bearing" variants, so destructive/primary actions respond
   // tactilely while ghost/secondary stay quiet.
   primary:
-    'btn-ripple cta-glow brand-grad text-on-brand shadow-glow hover:-translate-y-px hover:shadow-overlay active:translate-y-0 active:brightness-[0.97] disabled:opacity-60',
+    'btn-ripple brand-grad text-on-brand shadow-glow hover:-translate-y-px hover:shadow-overlay active:translate-y-0 active:brightness-[0.97] disabled:opacity-60',
   secondary:
     'bg-surface text-ink border border-line hover:bg-surface-hover hover:border-line-strong active:bg-sunken shadow-raised hover:shadow-float',
   ghost: 'bg-transparent text-ink-soft hover:bg-surface-hover hover:text-ink active:bg-sunken',
@@ -28,7 +28,7 @@ const VARIANT: Record<ButtonVariant, string> = {
 const SIZE: Record<ButtonSize, string> = {
   sm: 'h-8 px-3 text-xs gap-1.5 rounded-md',
   md: 'h-9 px-3.5 text-sm gap-2 rounded-lg',
-  lg: 'h-11 px-5 text-base gap-2 rounded-lg',
+  lg: 'h-12 px-5.5 text-base gap-2 rounded-lg',
 };
 
 const ICON_SIZE: Record<ButtonSize, number> = { sm: 14, md: 15, lg: 17 };

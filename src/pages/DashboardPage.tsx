@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
+  Archive,
   ArrowUpRight,
   FolderOpen,
   Inbox,
@@ -18,10 +19,11 @@ import { RemoteImage } from '@/components/ui';
 import { CartoonMascot } from '@/components/decor/CartoonMascot';
 import { KineticText, Magnetic, Reveal, Stagger, TiltCard } from '@/components/atelier';
 import { displayHost, faviconFor, relativeTime } from '@/lib/url';
+import { cx } from '@/lib/cx';
 
-// T07: Dashboard data-viz palette. oklch with L<=0.55 so white icon text keeps >=3:1 contrast.
-// Exempt from semantic-token rule (data-visualization-only per audit S6 D1).
-const TILE = ['oklch(0.550 0.204 277.1)', 'oklch(0.550 0.219 292.7)', 'oklch(0.550 0.212 354.3)', 'oklch(0.550 0.126 215.2)', 'oklch(0.550 0.123 182.5)', 'oklch(0.550 0.165 70.1)', 'oklch(0.550 0.187 47.6)', 'oklch(0.550 0.208 25.3)'];
+/** Shared paper-card surface: hairline border, lit top edge, one soft lift. */
+const CARD_SURFACE =
+  'rounded-2xl border border-line bg-surface surface-paper shadow-raised transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float';
 
 function Hero({
   total,
@@ -37,10 +39,10 @@ function Hero({
   const navigate = useNavigate();
 
   return (
-    <section className="atelier-edge relative overflow-hidden rounded-2xl border border-line glass p-6 shadow-float sm:p-9">
+    <section className="atelier-edge relative overflow-hidden rounded-2xl border border-line bg-surface surface-paper p-6 shadow-float sm:p-9">
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-brand-wash blur-[80px]" />
-        <div className="absolute -bottom-24 left-1/4 h-60 w-60 rounded-full bg-brand-tint blur-[70px]" />
+        <div className="absolute -right-24 -top-28 h-80 w-80 rounded-full bg-brand-wash blur-[90px]" />
+        <div className="absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-brand-tint blur-[80px]" />
       </div>
 
       <Reveal className="relative flex flex-col items-start gap-8 md:flex-row md:items-center md:justify-between">
@@ -52,17 +54,17 @@ function Hero({
             你的书签，<span className="atelier-serif atelier-gradient-text">自有秩序</span>。
           </h1>
 
-          <p className="mt-5 max-w-md text-base leading-relaxed text-ink-soft">
+          <p className="mt-6 max-w-md text-base leading-relaxed text-ink-soft">
             {failed ? (
               '没能读取到统计数据，你的书签都还在。稍后重试即可。'
             ) : (
               <>
                 当前共收藏
-                <span className="mx-1 font-bold tabular-nums text-brand-ink">
+                <span className="mx-1.5 font-display text-xl font-bold tabular-nums text-brand-ink">
                   {loading ? '…' : (total ?? 0).toLocaleString()}
                 </span>
                 条；最近 7 天新增
-                <span className="mx-1 font-bold tabular-nums text-brand-accent">
+                <span className="mx-1.5 font-display text-xl font-bold tabular-nums text-brand-accent">
                   {loading ? '…' : added ?? 0}
                 </span>
                 条。
@@ -71,7 +73,7 @@ function Hero({
           </p>
 
           <div className="mt-7 flex flex-wrap gap-3">
-            <Magnetic strength={0.35}>
+            <Magnetic strength={0.3}>
               <Button
                 variant="primary"
                 size="lg"
@@ -81,7 +83,7 @@ function Hero({
                 添加书签
               </Button>
             </Magnetic>
-            <Magnetic strength={0.35}>
+            <Magnetic strength={0.3}>
               <Button
                 variant="secondary"
                 size="lg"
@@ -94,9 +96,15 @@ function Hero({
           </div>
         </div>
 
-        <div className="relative shrink-0">
-          <CartoonMascot size={120} />
-          <p className="mt-1 text-center text-2xs text-ink-muted">Nesty 陪你看书签</p>
+        <div className="relative shrink-0 text-center">
+          <div className="relative inline-flex">
+            <span
+              aria-hidden
+              className="absolute -inset-3 rounded-full border border-dashed border-line-strong"
+            />
+            <CartoonMascot size={112} />
+          </div>
+          <p className="mt-4 text-center text-2xs text-ink-muted">Nesty 陪你看书签</p>
         </div>
       </Reveal>
     </section>
@@ -111,7 +119,6 @@ function AttentionCard({
   loading,
   failed,
   to,
-  color,
   index,
 }: {
   icon: ReactNode;
@@ -121,38 +128,31 @@ function AttentionCard({
   loading?: boolean;
   failed?: boolean;
   to: string;
-  color: string;
   index: number;
 }) {
   return (
     <Reveal delay={index * 60}>
-      <TiltCard className="h-full">
-        <Link
-          to={to}
-          className="spotlight group flex h-full items-center gap-4 rounded-2xl border border-line bg-surface p-4 shadow-raised hover:shadow-float transition-colors hover:border-brand-accent"
-        >
-          <span
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-on-brand shadow-raised"
-            style={{ backgroundColor: color }}
-          >
+      <TiltCard className="h-full" max={6}>
+        <Link to={to} className={cx('spotlight group flex h-full items-center gap-4 p-4', CARD_SURFACE)}>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-ink transition-colors duration-200 group-hover:bg-brand group-hover:text-on-brand">
             {icon}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-sm font-bold text-ink">{label}</span>
+              <span className="truncate text-sm font-semibold text-ink">{label}</span>
               {count !== undefined && (
-                <span className="text-2xl font-extrabold tabular-nums leading-none" style={{ color }}>
+                <span className="font-display text-2xl font-bold tabular-nums leading-none text-ink">
                   {loading ? <Skeleton className="h-7 w-8" /> : count}
                 </span>
               )}
             </span>
-            <span className="mt-0.5 block truncate text-2xs text-ink-muted">
+            <span className="mt-1 block truncate text-2xs text-ink-muted">
               {failed ? '数据暂不可用' : hint}
             </span>
           </span>
           <ArrowUpRight
             size={16}
-            className="shrink-0 text-ink-faint transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-ink"
+            className="shrink-0 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
             aria-hidden
           />
         </Link>
@@ -167,7 +167,6 @@ function StatCard({
   loading,
   failed,
   to,
-  color,
   index,
 }: {
   label: string;
@@ -175,26 +174,22 @@ function StatCard({
   loading?: boolean;
   failed?: boolean;
   to: string;
-  color: string;
   index: number;
 }) {
   return (
     <Reveal delay={index * 60}>
-      <TiltCard className="h-full" max={7}>
-        <Link
-          to={to}
-          className="spotlight block h-full rounded-2xl border border-line bg-surface p-5 shadow-raised hover:shadow-float transition-colors hover:border-brand-accent"
-        >
-          <span
-            className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl text-on-brand"
-            style={{ backgroundColor: color }}
-          >
-            <span className="block h-2 w-2 rounded-full bg-on-dark" aria-hidden />
+      <TiltCard className="h-full" max={6}>
+        <Link to={to} className={cx('spotlight group block h-full p-5', CARD_SURFACE)}>
+          {/* A hairline tick that extends and turns brand on hover — the only
+              ornament a stat needs; the number stays the hero. */}
+          <span aria-hidden className="mb-5 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
+            <span className="h-px w-6 bg-line-strong transition-all duration-300 ease-out-soft group-hover:w-12 group-hover:bg-brand" />
           </span>
-          <p className="text-3xl font-extrabold tabular-nums leading-none text-ink">
+          <p className="font-display text-3xl font-bold tabular-nums leading-none text-ink">
             {loading ? <Skeleton className="h-8 w-14" /> : failed ? '—' : (value ?? 0).toLocaleString()}
           </p>
-          <p className="mt-1.5 text-xs font-medium text-ink-soft">{label}</p>
+          <p className="mt-2 text-xs font-medium text-ink-soft">{label}</p>
         </Link>
       </TiltCard>
     </Reveal>
@@ -204,15 +199,16 @@ function StatCard({
 function SectionHead({ index, title, note }: { index: string; title: string; note: string }) {
   return (
     <Reveal>
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <h2 className="flex items-baseline gap-3 font-display text-panel font-semibold tracking-tight">
-          <span className="atelier-index">{index}</span>
+      <div className="mb-4 flex items-center gap-3">
+        <h2 className="flex shrink-0 items-baseline gap-3 font-display text-panel font-bold tracking-tight text-ink">
+          <span className="atelier-index text-brand-ink">{index}</span>
           <span className="relative">
             {title}
-            <span className="absolute -bottom-1 left-0 h-0.5 w-8 rounded-full bg-brand-accent" aria-hidden />
+            <span className="absolute -bottom-1 left-0 h-px w-7 bg-brand-accent" aria-hidden />
           </span>
         </h2>
-        <span className="hidden text-2xs text-ink-muted sm:block">{note}</span>
+        <span aria-hidden className="hidden h-px flex-1 bg-line-soft sm:block" />
+        <span className="hidden shrink-0 text-2xs text-ink-muted sm:block">{note}</span>
       </div>
     </Reveal>
   );
@@ -247,26 +243,20 @@ function RecentBookmarks() {
         <li key={b.id}>
           <Link
             to={`/library/all?focus=${b.id}`}
-            className="spotlight group flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 transition-colors hover:border-line-strong"
+            className="spotlight group flex items-center gap-3 rounded-xl border border-line bg-surface surface-paper px-3 py-2.5 shadow-raised transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float"
           >
             <span className="favicon-badge h-9 w-9 shrink-0 p-1.5">
-              <RemoteImage
-                src={faviconFor(b.url)}
-                alt=""
-                className="h-full w-full rounded-xs"
-              />
+              <RemoteImage src={faviconFor(b.url)} alt="" className="h-full w-full rounded-xs" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium text-ink">
-                {b.title || b.url}
-              </span>
+              <span className="block truncate text-sm font-medium text-ink">{b.title || b.url}</span>
               <span className="mt-0.5 block truncate text-2xs text-ink-muted">
                 {displayHost(b.url)} · {b.createdAt ? relativeTime(b.createdAt) : ''}
               </span>
             </span>
             <ArrowUpRight
               size={15}
-              className="shrink-0 text-ink-faint transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-ink"
+              className="shrink-0 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
               aria-hidden
             />
           </Link>
@@ -280,9 +270,7 @@ function RecentBookmarks() {
  *  library and a second source of "what's in here" context. */
 function TagCloud() {
   const { data: tags, isLoading } = useTags();
-  const top = [...(tags ?? [])]
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 14);
+  const top = [...(tags ?? [])].sort((a, b) => b.count - a.count).slice(0, 14);
 
   if (isLoading) {
     return (
@@ -294,9 +282,7 @@ function TagCloud() {
     );
   }
   if (top.length === 0) {
-    return (
-      <p className="text-sm text-ink-muted">还没有标签。给书签打上标签后会出现在这里。</p>
-    );
+    return <p className="text-sm text-ink-muted">还没有标签。给书签打上标签后会出现在这里。</p>;
   }
 
   return (
@@ -322,33 +308,32 @@ function HealthCard() {
   const { data, isLoading, isError, refetch, isFetching } = useHealthReport();
   const issues = (data?.duplicateExtra ?? 0) + (data?.orphanTags.length ?? 0);
   const score = data?.score ?? 0;
+  // Semantic soft/ink pairs — contrast-gated by scripts/check-contrast.mjs,
+  // unlike the old inline saturated tile colour.
   const tone =
     score >= 90
-      ? { color: 'var(--color-positive)', label: '很健康' }
+      ? { tile: 'bg-positive-soft text-positive-ink', label: 'text-positive-ink', text: '很健康' }
       : score >= 70
-        ? { color: 'var(--color-caution)', label: '有小问题' }
-        : { color: 'var(--color-critical)', label: '需要清理' };
+        ? { tile: 'bg-caution-soft text-caution-ink', label: 'text-caution-ink', text: '有小问题' }
+        : { tile: 'bg-critical-soft text-critical-ink', label: 'text-critical-ink', text: '需要清理' };
 
   return (
     <Reveal>
-      <TiltCard className="h-full" max={6}>
+      <TiltCard className="h-full" max={5}>
         <section
           aria-label="书签体检"
-          className="flex h-full flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-raised hover:shadow-float sm:flex-row sm:items-center sm:justify-between"
+          className={cx('flex h-full flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between', CARD_SURFACE)}
         >
           <div className="flex min-w-0 items-center gap-4">
-            <span
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-on-brand shadow-raised"
-              style={{ backgroundColor: tone.color }}
-            >
+            <span className={cx('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl', tone.tile)}>
               <Stethoscope size={22} aria-hidden />
             </span>
             <div className="min-w-0">
               <p className="flex items-baseline gap-2 text-sm font-bold text-ink">
                 书签体检
                 {!isLoading && !isError && (
-                  <span className="text-2xs font-medium" style={{ color: tone.color }}>
-                    {tone.label} · {score} 分
+                  <span className={cx('text-2xs font-medium', tone.label)}>
+                    {tone.text} · {score} 分
                   </span>
                 )}
               </p>
@@ -395,16 +380,40 @@ export function DashboardPage() {
   const failed = stats.isError;
 
   const attention = [
-    { icon: <Inbox size={20} aria-hidden />, label: '收件箱', hint: s && s.untagged > 0 ? '先收进收件箱整理' : '收件箱已经清空了', count: s?.untagged, to: '/library/inbox', color: TILE[0] },
-    { icon: <Trash2 size={20} aria-hidden />, label: '回收站', hint: s && s.trashed > 0 ? '删除的书签保留 30 天' : '回收站是空的', count: s?.trashed, to: '/library/trash', color: TILE[1] },
-    { icon: <ArchiveIcon />, label: '归档', hint: '暂时用不到，先移出主视图', count: s?.archived, to: '/library/archive', color: TILE[2] },
-    { icon: <Sparkles size={20} aria-hidden />, label: 'AI 整理', hint: s && s.untagged > 0 ? '让 AI 帮未打标书签生成标签' : '全库标签健康检查', count: undefined, to: '/organize', color: TILE[3] },
+    {
+      icon: <Inbox size={20} aria-hidden />,
+      label: '收件箱',
+      hint: s && s.untagged > 0 ? '先收进收件箱整理' : '收件箱已经清空了',
+      count: s?.untagged,
+      to: '/library/inbox',
+    },
+    {
+      icon: <Trash2 size={20} aria-hidden />,
+      label: '回收站',
+      hint: s && s.trashed > 0 ? '删除的书签保留 30 天' : '回收站是空的',
+      count: s?.trashed,
+      to: '/library/trash',
+    },
+    {
+      icon: <Archive size={20} aria-hidden />,
+      label: '归档',
+      hint: '暂时用不到，先移出主视图',
+      count: s?.archived,
+      to: '/library/archive',
+    },
+    {
+      icon: <Sparkles size={20} aria-hidden />,
+      label: 'AI 整理',
+      hint: s && s.untagged > 0 ? '让 AI 帮未打标书签生成标签' : '全库标签健康检查',
+      count: undefined,
+      to: '/organize',
+    },
   ];
 
   const quickLinks = [
     { to: '/library/inbox', icon: <Inbox size={17} aria-hidden />, label: '收件箱' },
     { to: '/library/favorites', icon: <Star size={17} aria-hidden />, label: '收藏' },
-    { to: '/library/archive', icon: <ArchiveIcon />, label: '归档' },
+    { to: '/library/archive', icon: <Archive size={17} aria-hidden />, label: '归档' },
     { to: '/tags', icon: <TagIcon size={17} aria-hidden />, label: '管理标签' },
     { to: '/tab-groups', icon: <FolderOpen size={17} aria-hidden />, label: '标签页组' },
     { to: '/library/trash', icon: <Trash2 size={17} aria-hidden />, label: '回收站' },
@@ -413,7 +422,7 @@ export function DashboardPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       <Hero total={s?.bookmarks} added={s?.addedLast7Days} loading={loading} failed={failed} />
 
       {!loading && !failed && s?.bookmarks === 0 && (
@@ -452,10 +461,10 @@ export function DashboardPage() {
           <section aria-label="书签库构成">
             <SectionHead index="03" title="书签库构成" note="你的收藏形状" />
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <StatCard index={0} label="全部书签" value={s?.bookmarks} loading={loading} failed={failed} to="/library/all" color={TILE[4]} />
-              <StatCard index={1} label="收藏" value={s?.favorites} loading={loading} failed={failed} to="/library/favorites" color={TILE[5]} />
-              <StatCard index={2} label="已归档" value={s?.archived} loading={loading} failed={failed} to="/library/archive" color={TILE[6]} />
-              <StatCard index={3} label="标签" value={s?.tags} loading={loading} failed={failed} to="/tags" color={TILE[7]} />
+              <StatCard index={0} label="全部书签" value={s?.bookmarks} loading={loading} failed={failed} to="/library/all" />
+              <StatCard index={1} label="收藏" value={s?.favorites} loading={loading} failed={failed} to="/library/favorites" />
+              <StatCard index={2} label="已归档" value={s?.archived} loading={loading} failed={failed} to="/library/archive" />
+              <StatCard index={3} label="标签" value={s?.tags} loading={loading} failed={failed} to="/tags" />
             </div>
           </section>
 
@@ -473,14 +482,18 @@ export function DashboardPage() {
 
           <section aria-label="快捷入口">
             <SectionHead index="06" title="快捷入口" note="像翻杂志一样点着玩" />
-            <Stagger className="grid grid-cols-2 gap-2.5">
+            {/* Hairline index grid — 1px separators instead of eight floating
+                cards, so the block reads as a printed contents list. */}
+            <Stagger className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line-soft shadow-raised">
               {quickLinks.map((a) => (
                 <Link
                   key={a.to}
                   to={a.to}
-                  className="spotlight flex items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-3 text-sm font-medium text-ink transition-colors hover:border-brand-accent hover:text-brand-ink"
+                  className="group flex items-center gap-2.5 bg-surface px-3 py-3 text-sm font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-ink"
                 >
-                  <span className="shrink-0 text-brand-ink">{a.icon}</span>
+                  <span className="shrink-0 text-brand-ink transition-transform duration-200 ease-out-soft group-hover:-translate-y-0.5">
+                    {a.icon}
+                  </span>
                   <span className="truncate">{a.label}</span>
                 </Link>
               ))}
@@ -489,7 +502,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface py-4">
+      <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface surface-paper py-4 shadow-raised">
         <KineticText duration={30} separator={<Sparkles size={14} className="text-brand-accent" aria-hidden />}>
           {['书签', '标签', 'AI 整理', '网页快照', '时间线', '集合', '检索', '归档'].map((w) => (
             <span key={w} className="flex items-center gap-2.5 text-sm font-medium tracking-wide text-ink-soft">
@@ -500,15 +513,5 @@ export function DashboardPage() {
         </KineticText>
       </div>
     </div>
-  );
-}
-
-/* Small inline archive glyph kept local to avoid an extra import alias. */
-function ArchiveIcon() {
-  return (
-    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
-    </svg>
   );
 }

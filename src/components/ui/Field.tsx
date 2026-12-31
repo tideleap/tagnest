@@ -27,8 +27,11 @@ interface FieldShellProps {
  * wires up the aria-describedby chain so the error is actually announced.
  */
 function FieldShell({ id, label, hint, error, required, children, className }: FieldShellProps) {
+  // Default to full width, but let a caller-supplied `w-*` utility win — a
+  // `w-32` next to the base `w-full` used to lose the cascade and stretch a
+  // compact toolbar select across the whole header.
   return (
-    <div className={cx('flex w-full flex-col gap-1.5', className)}>
+    <div className={cx('flex flex-col gap-1.5', !className?.includes('w-') && 'w-full', className)}>
       {label && (
         <label htmlFor={id} className="text-xs font-medium text-ink-soft">
           {label}

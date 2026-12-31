@@ -2153,6 +2153,41 @@
         }
       ],
       "note": "useBookmarks 加 placeholderData: keepPreviousData：换筛选/搜索词时不再每次闪骨架屏，旧结果保留到新结果到达（总数徽标处显示 Spinner 提示正在更新）。LibraryPage 在两处自动分页 effect 守卫 isPlaceholderData，避免拿旧数据的 cursor 去拉新查询的下一页；筛选/搜索/排序/密度变化时把内部滚动容器复位到顶部（AppLayout 只在 pathname 变化时重挂，search 变化不会自动复位）。"
+    },
+    {
+      "id": "UX-5",
+      "title": "Editorial Ink 视觉升级：纸感表面、发丝线、中文衬线展示字与单一靛蓝强调色",
+      "source": "2026-12-31 用户请求：TagNest 页面美化与视觉升级（Awwwards 级品质）",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "src/styles/theme.css",
+          "pattern": "--paper-edge"
+        },
+        {
+          "type": "grep",
+          "path": "src/styles/index.css",
+          "pattern": "\\.surface-paper"
+        },
+        {
+          "type": "grep",
+          "path": "src/styles/atelier.css",
+          "pattern": "Bricolage Grotesque"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/DashboardPage.tsx",
+          "pattern": "surface-paper"
+        },
+        {
+          "type": "grep",
+          "path": "index.html",
+          "pattern": "Noto\\+Serif\\+SC"
+        }
+      ],
+      "note": "展示字体 Space Grotesk → Bricolage Grotesque（变量 600–800），新增 Noto Serif SC 600 + JetBrains Mono 400/500；.atelier-serif 加 font-synthesis:none 让拉丁走 Instrument Serif 真斜体、中文保持正体宋体；.atelier-display 行高 0.94→1.04（CJK 不再拥挤）。新增 --paper-edge 内高光并折进 shadow-raised/float/overlay/modal，新增 .surface-paper 纸感渐变；仪表盘移除 8 色 TILE 彩虹方块改用单一品牌强调 + 语义 soft/ink 配色；内联 SVG 图标改 Lucide（Archive / TriangleAlert）；.atelier-eyebrow/.atelier-index 移入 @layer components 以便 text-* 覆盖；Field 的 w-* 覆盖 w-full 修复页头排序下拉被拉满宽。"
     }
   ]
 }

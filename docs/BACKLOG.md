@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 109 条（其中 2 条为跨文档别名），独立需求 107 项：✅ done 102 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
+> 登记 110 条（其中 2 条为跨文档别名），独立需求 108 项：✅ done 103 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -233,6 +233,7 @@ npm run backlog:write   # 重新生成下方状态表
 | `UX-2` | 路由级文档标题：每个标签页显示当前页面（含公开分享页自有标题） | P2 | ✅ done | 4/4 | 此前 document.title 恒为 index.html 的 TagNest，多标签页无法区分。titleForLocation 为纯函数（/library/:scope 映射收件箱/全部书签/…，q 截断 24 字，tagIds 显示标签筛选），useRouteDocumentTitle 在 App 挂载一次；/s/:slug 由 SharePage 按分享标题自行设置。20 条单测覆盖映射与写入。 |
 | `UX-3` | 中文输入法合成保护：Enter/Esc 不误触发提交、添加标签或执行命令 | P2 | ✅ done | 5/5 | 全仓此前零处 isComposing 判断：中文拼音选字按 Enter 会提前把拼音当标签添加（TagPicker/BulkActionBar/QuickAddDialog）、在命令面板执行首项、在新建表单提前提交。新增 shared helper isImeComposing（isComposing || keyCode===229）并在 12 个输入 handler（13 处）首行短路，TopBar 的 Esc 清搜索同样受保护。 |
 | `UX-4` | 图书馆筛选切换：保留旧结果防闪屏、结果变化滚动复位、placeholder 期不翻页 | P2 | ✅ done | 3/3 | useBookmarks 加 placeholderData: keepPreviousData：换筛选/搜索词时不再每次闪骨架屏，旧结果保留到新结果到达（总数徽标处显示 Spinner 提示正在更新）。LibraryPage 在两处自动分页 effect 守卫 isPlaceholderData，避免拿旧数据的 cursor 去拉新查询的下一页；筛选/搜索/排序/密度变化时把内部滚动容器复位到顶部（AppLayout 只在 pathname 变化时重挂，search 变化不会自动复位）。 |
+| `UX-5` | Editorial Ink 视觉升级：纸感表面、发丝线、中文衬线展示字与单一靛蓝强调色 | P2 | ✅ done | 5/5 | 展示字体 Space Grotesk → Bricolage Grotesque（变量 600–800），新增 Noto Serif SC 600 + JetBrains Mono 400/500；.atelier-serif 加 font-synthesis:none 让拉丁走 Instrument Serif 真斜体、中文保持正体宋体；.atelier-display 行高 0.94→1.04（CJK 不再拥挤）。新增 --paper-edge 内高光并折进 shadow-raised/float/overlay/modal，新增 .surface-paper 纸感渐变；仪表盘移除 8 色 TILE 彩虹方块改用单一品牌强调 + 语义 soft/ink 配色；内联 SVG 图标改 Lucide（Archive / TriangleAlert）；.atelier-eyebrow/.atelier-index 移入 @layer components 以便 text-* 覆盖；Field 的 w-* 覆盖 w-full 修复页头排序下拉被拉满宽。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

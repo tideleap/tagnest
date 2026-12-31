@@ -47,11 +47,6 @@ export function PageHeader({
 }: PageHeaderProps) {
   return (
     <Reveal as="header" className={cx('relative', className)}>
-      {index && (
-        <span aria-hidden className="atelier-index absolute -top-1 right-0 hidden sm:block">
-          {index}
-        </span>
-      )}
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
           {eyebrow && (
@@ -65,7 +60,14 @@ export function PageHeader({
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-soft">{description}</p>
           )}
         </div>
-        {children && <div className="flex flex-wrap shrink-0 items-center gap-2">{children}</div>}
+        <div className="flex min-w-0 flex-col gap-3 md:max-w-[62%] md:items-end xl:max-w-none">
+          {index && (
+            <span aria-hidden className="atelier-index hidden md:block">
+              {index}
+            </span>
+          )}
+          {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+        </div>
       </div>
       <div aria-hidden className="atelier-rule mt-6" />
     </Reveal>

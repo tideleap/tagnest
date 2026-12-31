@@ -101,7 +101,7 @@ export function AuthPage({ mode }: { mode: 'signin' | 'signup' }) {
           className="absolute inset-0 -z-10"
           style={{
             background:
-              'radial-gradient(120% 90% at 15% 10%, color-mix(in oklab, var(--color-brand) 30%, transparent), transparent 55%), radial-gradient(120% 90% at 90% 90%, color-mix(in oklab, var(--color-brand-accent) 26%, transparent), transparent 55%), color-mix(in oklab, var(--color-canvas) 55%, var(--p-auth-gradient-end))',
+              'radial-gradient(120% 90% at 15% 10%, color-mix(in oklab, var(--color-brand) 30%, transparent), transparent 55%), radial-gradient(120% 90% at 90% 90%, color-mix(in oklab, var(--color-brand-accent) 20%, transparent), transparent 55%), color-mix(in oklab, var(--color-canvas) 12%, var(--p-auth-gradient-end))',
           }}
         />
         <div className="flex items-center gap-3">

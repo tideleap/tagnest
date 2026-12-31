@@ -31,7 +31,7 @@ export function Card({
   return (
     <div
       className={cx(
-        'rounded-xl border border-line bg-surface shadow-raised',
+        'rounded-xl border border-line bg-surface surface-paper shadow-raised',
         interactive &&
           'card-interactive cursor-pointer focus-ring',
         className,
