@@ -86,8 +86,13 @@ export const PROMPT_VERSION = '2026-08-30-v3';
  * site folder is derived deterministically from the URL. The free-form
  * `path` of up to three levels is gone (parser still tolerates old shapes).
  * Bumping invalidates every `ai:cat:` entry written by the old prompt.
+ * 2026-12-31.2 — curb over-use of 其他: 其他 is now an explicit last resort,
+ * nearest-domain-with-low-confidence is preferred when the signal is partial,
+ * common site types are illustrated by extra few-shot examples, and the
+ * engine maps annotated/synonym model spellings loosely. Bumping invalidates
+ * cached 其他 answers written by the previous prompt.
  */
-export const CATEGORIZE_PROMPT_VERSION = '2026-12-31';
+export const CATEGORIZE_PROMPT_VERSION = '2026-12-31.2';
 
 export interface PromptOptions {
   maxTags: number;
@@ -689,6 +694,27 @@ const DEFAULT_CATEGORIZE_EXAMPLES: CategorizeExample[] = [
     domain: '出行地图',
     reason: '地图与路线规划',
   },
+  {
+    title: '如何评价某开源项目？ - 知乎',
+    url: 'https://www.zhihu.com/question/123456',
+    description: '知乎问答社区里的技术讨论。',
+    domain: '阅读资讯',
+    reason: '社区问答与专栏内容',
+  },
+  {
+    title: '某 UP 主的新视频 - 哔哩哔哩',
+    url: 'https://www.bilibili.com/video/BV1xx',
+    description: '视频播放页。',
+    domain: '影音娱乐',
+    reason: '视频内容平台',
+  },
+  {
+    title: 'Notion – 你的连接工作区',
+    url: 'https://www.notion.so/',
+    description: '笔记、文档与协作空间。',
+    domain: '效率办公',
+    reason: '笔记与协作办公',
+  },
 ];
 
 function renderCategorizeExamples(examples: CategorizeExample[]): string {
@@ -736,10 +762,12 @@ export function buildCategorizePrompt(
       '- 第二级【站点】：系统会按网址自动生成站点文件夹（如 GitHub、知乎、Figma），不要输出，也不要自己起站点名。',
       '',
       '核心原则：',
-      '- 依据页面内容（标题、网址、描述、正文摘要）判断归属，而不是依据书签上已有的标签。',
+      '- 依据页面内容（书签的标题、网址、描述，有正文摘要时一并参考）判断归属，而不是依据书签上已有的标签。',
       '- domain 必须是「可选领域」里的原文，不要自造领域、近义词、英文翻译或带空格的变体。',
       '- 同一网站、同一产品或同一业务系统的页面应归入同一领域，不要拆散。',
-      '- 拿不准时选「其他」，不要硬塞进不相关的领域。',
+      '- 「其他」是最后选择，不是默认项：只要内容能看出大致方向，就归入最接近的领域，并如实降低 confidence、必要时把 needsReview 设为 true。',
+      '- 只有标题、网址、描述都完全看不出所属领域（如无法识别的短链、纯个人页面）时才选「其他」。',
+      '- 常见站点可直接按类型判断：GitHub/Stack Overflow → 开发技术；知乎/博客/新闻 → 阅读资讯；B 站/YouTube/音乐/游戏 → 影音娱乐；淘宝/京东/美团 → 生活消费；高德/12306/携程 → 出行地图；Notion/飞书/网盘 → 效率办公。',
       '- 每条书签只输出一个 domain，不要输出站点、子分类或多级路径。',
       '- reason 不超过 24 字，简短说明判断依据。',
       '',

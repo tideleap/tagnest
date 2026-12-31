@@ -50,8 +50,8 @@ import type { AiConfig, CandidateSource, EnrichInput, LocalConfig, RawCandidate,
 import type { AiTopicCount } from '../../../shared/types';
 import {
   buildCategoryPath,
-  canonicalDomain,
   FALLBACK_DOMAIN,
+  resolveModelDomain,
   siteFolderName,
   UNCATEGORIZED_NAME,
 } from '../../../shared/categoryScheme';
@@ -1355,7 +1355,10 @@ export async function categorizeBookmarks(
               modelParsed.category ?? '',
               ...(modelParsed.subcategory ? modelParsed.subcategory.split(' > ') : []),
             ];
-      const pickedDomain = canonicalDomain(rawSegments[0] ?? '') ?? FALLBACK_DOMAIN;
+      // Loose resolution tolerates annotated/synonym model spellings
+      // (「开发技术（编程）」「AI工具」「新闻资讯」) so they are not dumped
+      // into 其他 by a brittle exact-alias miss.
+      const pickedDomain = resolveModelDomain(rawSegments[0] ?? '') ?? FALLBACK_DOMAIN;
       const canonicalPath = buildCategoryPath(pickedDomain, input.url);
 
       let working =
@@ -1378,7 +1381,7 @@ export async function categorizeBookmarks(
             .split('>')
             .map((p) => p.trim())
             .filter(Boolean)[0];
-          const nextDomain = canonicalDomain(renamedDomain ?? '') ?? pickedDomain;
+          const nextDomain = resolveModelDomain(renamedDomain ?? '') ?? pickedDomain;
           const rebuilt = makeParsedCategory(buildCategoryPath(nextDomain, input.url), {
             confidence: working.confidence,
             reason: `按你以往偏好改用「${renamed}」`,

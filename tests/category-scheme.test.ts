@@ -14,6 +14,7 @@ import {
   UNCATEGORIZED_NAME,
   buildCategoryPath,
   canonicalDomain,
+  resolveModelDomain,
   cleanFolderName,
   isKnownDomain,
   normalizeCategoryPath,
@@ -64,6 +65,23 @@ describe('scheme v2 constants', () => {
     expect(canonicalDomain(null)).toBeNull();
     expect(isKnownDomain('开发')).toBe(true);
     expect(isKnownDomain('量子计算')).toBe(false);
+  });
+
+  it('resolveModelDomain tolerates annotated and unlisted model spellings', () => {
+    expect(resolveModelDomain('开发技术（编程）')).toBe('开发技术');
+    expect(resolveModelDomain('领域：设计创意')).toBe('设计创意');
+    expect(resolveModelDomain('AI工具')).toBe('人工智能');
+    expect(resolveModelDomain('开发工具')).toBe('开发技术');
+    expect(resolveModelDomain('新闻资讯')).toBe('阅读资讯');
+    expect(resolveModelDomain('生活服务')).toBe('生活消费');
+    expect(resolveModelDomain('影音娱乐')).toBe('影音娱乐');
+    expect(resolveModelDomain('其他')).toBe('其他');
+    // Genuinely unmappable strings still return null (engine → 其他 fallback).
+    expect(resolveModelDomain('量子计算')).toBeNull();
+    expect(resolveModelDomain('')).toBeNull();
+    expect(resolveModelDomain(null)).toBeNull();
+    // Strict canonicalDomain keeps its export/import contract (unknown → null).
+    expect(canonicalDomain('量子计算')).toBeNull();
   });
 });
 

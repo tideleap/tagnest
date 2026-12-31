@@ -153,6 +153,30 @@ describe('categorizeBookmarks — basics', () => {
     expect(cat?.needsReview).toBe(false);
   });
 
+  it('loosely maps annotated / synonym model domains instead of dumping them into 其他', async () => {
+    const json = JSON.stringify({
+      results: [{ i: 1, domain: '开发技术（编程）', confidence: 0.88, reason: 'React 文档' }],
+    });
+    mockedCall.mockResolvedValue({ ok: true, text: json });
+    const out = await categorizeBookmarks(
+      [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
+      { vocab, config: modelConfig },
+    );
+    expect(out.results[0].category?.path).toEqual(['开发技术', 'React']);
+
+    mockedCall.mockResolvedValue({
+      ok: true,
+      text: JSON.stringify({
+        results: [{ i: 1, domain: 'AI工具', confidence: 0.8, reason: 'AI 产品' }],
+      }),
+    });
+    const out2 = await categorizeBookmarks(
+      [{ id: 'b2', url: 'https://chat.example.com/', title: 'AI 助手' }],
+      { vocab, config: modelConfig },
+    );
+    expect(out2.results[0].category?.path).toEqual(['人工智能', 'Example']);
+  });
+
   it('routes a model-flagged uncertain placement to review', async () => {
     const json = JSON.stringify({
       results: [

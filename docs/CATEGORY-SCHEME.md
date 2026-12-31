@@ -32,7 +32,7 @@
    └─ 某站点
 ```
 
-- **第一级「领域」**：只能是受控词表 `CATEGORY_DOMAINS` 中的 13 个之一，模型**只**负责从词表里选一个，原样输出。未知/无法判断 → `其他`。
+- **第一级「领域」**：只能是受控词表 `CATEGORY_DOMAINS` 中的 13 个之一，模型**只**负责从词表里选一个，原样输出。`其他` 是**最后选择**（仅当标题/网址/描述完全看不出领域时），信息不足但能判断方向时应选最接近领域并降低 confidence；模型输出的注释/同义写法（如「开发技术（编程）」「AI工具」）由 `resolveModelDomain` 宽松归并，真正无法映射才落 `其他`。
 - **第二级「站点」**：由书签 URL 经 `canonicalSiteLabel` **确定性派生**（`github.com → GitHub`、`ditu.amap.com → 高德地图`、`mp.weixin.qq.com → 微信公众号`），不交给模型起名。同一站点的所有书签无论在哪一批、哪个分片、重跑多少次都会落在同一文件夹。
 - **深度硬上限**：`MAX_CATEGORY_DEPTH = 2`。不存在第三级。
 - **无域名（hostless）书签**：只有一级 `[领域]`；站点名与领域同名时也只保留一级（不产生 `X > X`）。
@@ -62,7 +62,7 @@
 
 - 领域名**全局唯一**（`idx_tags_user_name(user_id, name COLLATE NOCASE)` 既有的数据库约束不变）；匹配时 NFKC + 去空白/标点 + 小写（`folderKey`），再查表（原名与全部别名）。
 - 文件夹名统一 `cleanFolderName`：去首尾空白、合并连续空白、截断到 24 字（`MAX_FOLDER_NAME_LENGTH`）。
-- `canonicalDomain` 只对**已知**领域与别名归并；未知的旧一级名（如「量子计算」）在**导出/导入/整理**中原样保留（避免悄悄把用户自建分类并掉），只有 AI 引擎会把未知领域落到 `其他`。
+- `canonicalDomain` 只对**已知**领域与别名做精确归并；未知的旧一级名（如「量子计算」）在**导出/导入/整理**中原样保留（避免悄悄把用户自建分类并掉）。AI 引擎改用 `resolveModelDomain`（先精确、去括号注释后再精确、再按最长别名做前缀/包含匹配），仍无法识别才落 `其他`。
 
 ### 2.3 站点名（第二级）规则
 
@@ -79,11 +79,12 @@
   - 不再注入用户的「已有分类树」（它是跨批次漂移的主要来源），改为注入固定的 13 领域词表及描述；
   - 输出 schema：`{"results":[{"i":1,"domain":"开发技术","confidence":0.9,"reason":"不超过24字的理由","needsReview":false}]}`；
   - 模型只输出 `i / domain / confidence / reason / needsReview`；提示里明确「第二级站点由系统按网址自动生成，不要输出」。
-  - `CATEGORIZE_PROMPT_VERSION` 从 `2026-08-30` 升为 `2026-12-31`：缓存键 `ai:cat:<version>:<model>:<sha256>` 随之整体失效，旧版缓存不会与新结果混用。
+  - `CATEGORIZE_PROMPT_VERSION` 从 `2026-08-30` 升为 `2026-12-31.2`：缓存键 `ai:cat:<version>:<model>:<sha256>` 随之整体失效，旧版缓存（含过度选择 `其他` 的答案）不会与新结果混用。
+  - 提示词明确「`其他` 是最后选择，不是默认项」并补充常见站点类型示例（知乎/B 站/Notion 等），减少模型因信息少而默认选 `其他`。
   - 旧格式（`path` 数组、`{category, subcategory}`、`"A > B"` 折叠串）在解析层仍兼容（便于回放历史缓存与漂移模型输出）。
 - 引擎（`functions/_lib/ai/engine.ts`）：
   - 模型原始输出（原始领域/旧路径）进缓存，路径推导在结果阶段**统一**进行，缓存命中和新调用走同一条路；
-  - `pickedDomain = canonicalDomain(modelParsed.path[0]) ?? '其他'`，再 `buildCategoryPath(pickedDomain, url)` 得到 `[领域, 站点]`；
+  - `pickedDomain = resolveModelDomain(modelParsed.path[0]) ?? '其他'`，再 `buildCategoryPath(pickedDomain, url)` 得到 `[领域, 站点]`；
   - `resolveCanonicalPlacement(path, vocab)`：只做「按名解析 + 截断到两级」，**不再**做父链一致性校验（站点文件夹是 URL 派生的，允许复用已有同名节点）；
   - 新站点文件夹不再强制 `needsReview`（浏览器书签式结构里这是常态）；只有模型自带 `needsReview: true` 或走兜底路径时才进人工确认；
   - 兜底路径：`未分类 > 站点`（无站点则 `未分类`），`source: 'fallback'`、`needsReview: true`。

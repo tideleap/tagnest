@@ -2470,6 +2470,51 @@
       }
     ],
     "note": "根因（按影响排序）：(1) 批量整理复用保存路径门控 getEffectiveAiConfig/loadAiConfig（isModelReady 要求 autoTag||autoSummarize），用户只开摘要或两开关全关时，/ai/jobs/:id/run 拿不到 config，分类轨道静默退化为 未分类 › 站点 兜底、模型从未调用；且 categorize/rename 还额外要求 config.autoTag。(2) 默认 autoApplyThreshold=1 时建议只进待确认队列，运行完成却无任何写入，界面缺少明确引导，用户感知为「整理无效」。(3) RunPanel 分类轨道的「未分类」计数误用 untaggedBookmarks（无任何标签），与 resolveCategorizeScope 的「无主分类」口径不一致；补跑后 start() 返回首趟 job id，确认队列按过期 jobId 过滤出现空队列。(4) 已应用的 未分类 › 站点 兜底归属被当作已分类，默认范围不再覆盖，书签卡死在未分类；CategoryView 同时出现两个「未分类」分组。(5) 文案仍写域名兜底标签/三级分组/留在未分类，与 v2 两级方案不符。修复：config 拆出 isModelConfigured 与 loadAiConfig({requireAutomation:false})，批量调用方（run/suggest/alias generation）忽略保存时开关并强制 autoTag=true，保存路径 enrichBookmark 保持原语义；overview 新增 uncategorizedBookmarks 并在 resolveCategorizeScope/overview 中把 未分类 根下的 placement 视为待分类；RunPanel 按轨道取计数、补充「等待确认→全部应用」引导、统一 v2 文案；SuggestionReview 分类语境文案与 aria-label；AiSection/ai-readiness 拆分配置就绪与保存自动化；buildPrimaryCategoryGroups 合并 未分类 根；useOrganizeRun 返回末趟 job。保留默认阈值=1（人工确认，不改默认安全策略）。"
+  },
+  {
+    "id": "CAT-5",
+    "title": "减少分类落入「其他」：领域映射宽松归并 + 提示词将其他降为最后选择 + 缓存版本失效",
+    "source": "2026-12-31 用户反馈：怎么这么多分类到其他的",
+    "priority": "P1",
+    "status": "done",
+    "evidence": [
+      {
+        "type": "grep",
+        "path": "shared/categoryScheme.ts",
+        "pattern": "resolveModelDomain"
+      },
+      {
+        "type": "grep",
+        "path": "functions/_lib/ai/engine.ts",
+        "pattern": "resolveModelDomain"
+      },
+      {
+        "type": "grep",
+        "path": "functions/_lib/ai/prompt.ts",
+        "pattern": "「其他」是最后选择"
+      },
+      {
+        "type": "grep",
+        "path": "functions/_lib/ai/prompt.ts",
+        "pattern": "2026-12-31.2"
+      },
+      {
+        "type": "grep",
+        "path": "tests/category-scheme.test.ts",
+        "pattern": "resolveModelDomain tolerates"
+      },
+      {
+        "type": "grep",
+        "path": "tests/categorize-engine.test.ts",
+        "pattern": "loosely maps annotated"
+      },
+      {
+        "type": "grep",
+        "path": "docs/CATEGORY-SCHEME.md",
+        "pattern": "resolveModelDomain"
+      }
+    ],
+    "note": "根因：(1) 分类提示词写「拿不准时选「其他」」且「其他」描述为「无法归入以上领域」，分类轨道不抓正文只凭标题/网址/描述，模型信息不足时保守地大量选「其他」；(2) canonicalDomain 只做精确别名匹配，模型输出的带注释/未收录写法（「开发技术（编程）」「AI工具」「开发工具」「新闻资讯」「生活服务」等）全部静默落到 其他；(3) 旧答案被 ai:cat 缓存复用。修复：shared/categoryScheme 扩充常见模型同义词并新增 resolveModelDomain（精确→去括号注释→最长别名前缀/包含匹配；canonicalDomain 保持严格供导入导出），引擎 pickedDomain 与反馈改名改用宽松映射；提示词将「其他」明确为最后选择，信息不足时选最接近领域并降低 confidence/needsReview，补充知乎/B 站/Notion 等示例，常见站点类型提示；CATEGORIZE_PROMPT_VERSION → 2026-12-31.2 使旧缓存整体失效；docs/CATEGORY-SCHEME.md 同步。"
   }
   ]
 }

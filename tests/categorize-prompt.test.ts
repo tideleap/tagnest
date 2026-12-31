@@ -71,9 +71,11 @@ describe('buildCategorizePrompt — single-placement semantics (C1-1/C1-2)', () 
     expect(prompt).toContain('不要输出站点');
   });
 
-  it('routes uncertain bookmarks to 其他 instead of forcing a domain', () => {
+  it('treats 其他 as an explicit last resort instead of the default for uncertainty', () => {
     const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('拿不准时选「其他」');
+    expect(prompt).toContain('「其他」是最后选择，不是默认项');
+    expect(prompt).toContain('只有标题、网址、描述都完全看不出所属领域');
+    expect(prompt).not.toContain('拿不准时选「其他」');
   });
 
   it('keeps the content-safety and data-boundary framing', () => {
@@ -230,6 +232,6 @@ describe('parseCategorizeResponse — degradation (C1-7)', () => {
 
 describe('CATEGORIZE_PROMPT_VERSION', () => {
   it('is a date tag distinct from the tagging prompt version', () => {
-    expect(CATEGORIZE_PROMPT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(CATEGORIZE_PROMPT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}(\.\d+)?$/);
   });
 });
