@@ -10,6 +10,7 @@ import {
   useTags,
   useTrashBookmarks,
 } from '@/hooks/queries';
+import { isImeComposing } from '@/lib/ime';
 
 export function BulkActionBar({ scope, allIds }: { scope: BookmarkScope; allIds: string[] }) {
   const { selected, selectMany, clear } = useSelection();
@@ -199,6 +200,7 @@ function BulkTagDialog({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               addTag(draft);

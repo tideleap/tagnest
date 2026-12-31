@@ -2048,6 +2048,111 @@
           "pattern": "const PARTITION = 4"
         }
       ]
+    },
+    {
+      "id": "UX-1",
+      "title": "全局搜索跨页跳转：非图书馆页面输入关键词直接跳转 /library/all?q=",
+      "source": "2026-12-31 用户请求：TagNest 项目优化（体验审计）",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "src/components/layout/TopBar.tsx",
+          "pattern": "pathname\\.startsWith\\('/library/'\\)"
+        },
+        {
+          "type": "file",
+          "path": "src/components/layout/TopBar.test.tsx"
+        }
+      ],
+      "note": "此前 TopBar 只往当前 URL 写 ?q=，但只有 LibraryPage 消费该参数：在 /tags、/dashboard、/settings 等页面搜索毫无反应。现在非 /library/* 路由下输入会 navigate 到 /library/all?q=…（保留历史记录可后退），已在图书馆内的行为不变。新增 TopBar.test.tsx 覆盖两个分支。"
+    },
+    {
+      "id": "UX-2",
+      "title": "路由级文档标题：每个标签页显示当前页面（含公开分享页自有标题）",
+      "source": "2026-12-31 用户请求：TagNest 项目优化（体验审计）",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "src/hooks/useDocumentTitle.ts"
+        },
+        {
+          "type": "file",
+          "path": "src/hooks/useDocumentTitle.test.tsx"
+        },
+        {
+          "type": "grep",
+          "path": "src/App.tsx",
+          "pattern": "useRouteDocumentTitle\\(\\)"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/SharePage.tsx",
+          "pattern": "useDocumentTitle\\("
+        }
+      ],
+      "note": "此前 document.title 恒为 index.html 的 TagNest，多标签页无法区分。titleForLocation 为纯函数（/library/:scope 映射收件箱/全部书签/…，q 截断 24 字，tagIds 显示标签筛选），useRouteDocumentTitle 在 App 挂载一次；/s/:slug 由 SharePage 按分享标题自行设置。20 条单测覆盖映射与写入。"
+    },
+    {
+      "id": "UX-3",
+      "title": "中文输入法合成保护：Enter/Esc 不误触发提交、添加标签或执行命令",
+      "source": "2026-12-31 用户请求：TagNest 项目优化（体验审计）",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "src/lib/ime.ts"
+        },
+        {
+          "type": "file",
+          "path": "src/lib/ime.test.tsx"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/bookmark/TagPicker.tsx",
+          "pattern": "isImeComposing\\(e\\)"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/command/CommandPalette.tsx",
+          "pattern": "isImeComposing\\(e\\)"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/TagsPage.tsx",
+          "pattern": "isImeComposing\\(e\\)"
+        }
+      ],
+      "note": "全仓此前零处 isComposing 判断：中文拼音选字按 Enter 会提前把拼音当标签添加（TagPicker/BulkActionBar/QuickAddDialog）、在命令面板执行首项、在新建表单提前提交。新增 shared helper isImeComposing（isComposing || keyCode===229）并在 12 个输入 handler（13 处）首行短路，TopBar 的 Esc 清搜索同样受保护。"
+    },
+    {
+      "id": "UX-4",
+      "title": "图书馆筛选切换：保留旧结果防闪屏、结果变化滚动复位、placeholder 期不翻页",
+      "source": "2026-12-31 用户请求：TagNest 项目优化（体验审计）",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "src/hooks/queries/bookmarks.ts",
+          "pattern": "placeholderData: keepPreviousData"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/LibraryPage.tsx",
+          "pattern": "isPlaceholderData"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/LibraryPage.tsx",
+          "pattern": "scrollTop = 0"
+        }
+      ],
+      "note": "useBookmarks 加 placeholderData: keepPreviousData：换筛选/搜索词时不再每次闪骨架屏，旧结果保留到新结果到达（总数徽标处显示 Spinner 提示正在更新）。LibraryPage 在两处自动分页 effect 守卫 isPlaceholderData，避免拿旧数据的 cursor 去拉新查询的下一页；筛选/搜索/排序/密度变化时把内部滚动容器复位到顶部（AppLayout 只在 pathname 变化时重挂，search 变化不会自动复位）。"
     }
   ]
 }

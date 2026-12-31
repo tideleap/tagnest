@@ -25,6 +25,7 @@ import { useVault } from '@/stores/vault';
 import { useBookmarks, useTags } from '@/hooks/queries';
 import { useDebounced } from '@/hooks/useDebounced';
 import { displayHost } from '@/lib/url';
+import { isImeComposing } from '@/lib/ime';
 
 interface Command {
   id: string;
@@ -261,6 +262,7 @@ export function CommandPalette() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 setActiveIndex((i) => (i + 1) % Math.max(commands.length, 1));

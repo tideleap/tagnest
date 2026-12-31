@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { LogOut, Menu as MenuIcon, Moon, Plus, Search, Settings, Sun, X } from 'lucide-react';
 import { Avatar, Button, ConfirmDialog, IconButton, Kbd, Menu } from '@/components/ui';
 import { Magnetic } from '@/components/atelier';
 import { useAuth } from '@/stores/auth';
 import { useOverlay, useTheme, THEMES } from '@/stores/ui';
 import { useDebounced } from '@/hooks/useDebounced';
+import { isImeComposing } from '@/lib/ime';
 
 export function TopBar() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const user = useAuth((s) => s.user);
   const logout = useAuth((s) => s.logout);
@@ -30,6 +32,14 @@ export function TopBar() {
 
   useEffect(() => {
     if (debounced === urlQuery) return;
+    // Only the library route consumes `?q=`. Typing here on any other page
+    // (tags, dashboard, settings…) used to write a dead query param onto that
+    // URL and show nothing; instead jump to the library with the search
+    // applied so the global search box is genuinely global.
+    if (debounced && !pathname.startsWith('/library/')) {
+      navigate(`/library/all?q=${encodeURIComponent(debounced)}`);
+      return;
+    }
     const next = new URLSearchParams(params);
     if (debounced) next.set('q', debounced);
     else next.delete('q');
@@ -67,6 +77,7 @@ export function TopBar() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if (e.key === 'Escape' && draft) {
                 e.preventDefault();
                 setDraft('');

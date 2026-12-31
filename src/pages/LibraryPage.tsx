@@ -28,6 +28,7 @@ import {
   SegmentedControl,
   Select,
   Skeleton,
+  Spinner,
   TagChip,
 } from '@/components/ui';
 import { BookmarkCard } from '@/components/bookmark/BookmarkCard';
@@ -51,6 +52,7 @@ import { useSetBookmarkPrivate } from '@/hooks/queries/vault';
 import { useVault } from '@/stores/vault';
 import { toast } from '@/components/ui/Toast';
 import { cx } from '@/lib/cx';
+import { isImeComposing } from '@/lib/ime';
 
 const VALID_SCOPES: BookmarkScope[] = ['inbox', 'all', 'favorites', 'archive', 'trash'];
 
@@ -206,6 +208,7 @@ export function LibraryPage() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isPlaceholderData,
   } = useBookmarks({
     scope: tagIds.length > 0 ? 'all' : scope,
     q: query || undefined,
@@ -299,6 +302,15 @@ export function LibraryPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const isGrid = viewMode === 'grid';
 
+  // Search-param updates (typing, tag chips, sort, density) keep this page
+  // mounted — AppLayout only re-keys on pathname. Without an explicit reset the
+  // list would inherit the previous scroll offset and open mid-way through the
+  // new result set; jump back to the top whenever the visible result set can
+  // have changed.
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [scope, tagIds, query, sort, viewMode]);
+
   const rowVirtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
@@ -308,23 +320,26 @@ export function LibraryPage() {
   });
 
   // Infinite scroll: pull the next page once the tail is in view.
+  // Placeholder rows belong to the *previous* query, so their cursor must not
+  // be used to page — wait until the new result set has actually landed.
   const virtualRows = rowVirtualizer.getVirtualItems();
   useEffect(() => {
+    if (isPlaceholderData) return;
     const last = virtualRows[virtualRows.length - 1];
     if (!last) return;
     if (last.index >= items.length - 6 && hasNextPage && !isFetchingNextPage) {
       void fetchNextPage();
     }
-  }, [virtualRows, items.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [virtualRows, items.length, hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData]);
 
   // The category view groups the WHOLE library, so eagerly pull every page
   // instead of waiting on the (unused-in-this-mode) virtualizer to request the
   // tail. Re-fires until the cursor is exhausted.
   useEffect(() => {
-    if (viewMode === 'category' && hasNextPage && !isFetchingNextPage) {
+    if (viewMode === 'category' && !isPlaceholderData && hasNextPage && !isFetchingNextPage) {
       void fetchNextPage();
     }
-  }, [viewMode, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [viewMode, hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData]);
 
   const meta = SCOPE_META[scope];
   const HeaderIcon = meta.icon;
@@ -372,8 +387,11 @@ export function LibraryPage() {
         title={title}
       >
         {!isLoading && (
-          <span className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-xs tabular-nums text-ink-muted">
-            {total}
+          <span
+            className="inline-flex shrink-0 items-center rounded-full bg-sunken px-2 py-0.5 text-xs tabular-nums text-ink-muted"
+            aria-label={isPlaceholderData ? '正在更新结果' : undefined}
+          >
+            {isPlaceholderData ? <Spinner size={12} /> : total}
           </span>
         )}
         <Select
@@ -784,6 +802,7 @@ function SaveSmartCollectionDialog({
             setError(undefined);
           }}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               submit();

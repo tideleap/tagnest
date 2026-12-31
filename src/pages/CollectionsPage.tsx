@@ -25,6 +25,7 @@ import {
   useDeleteCollection,
   useRenameCollection,
 } from '@/hooks/queries';
+import { isImeComposing } from '@/lib/ime';
 
 export function CollectionsPage() {
   const navigate = useNavigate();
@@ -247,6 +248,7 @@ function CollectionFormDialog({
             setError(undefined);
           }}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               submit();

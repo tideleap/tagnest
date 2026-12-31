@@ -41,6 +41,7 @@ import {
   type TagSortKey,
   type TreeNode,
 } from '@/components/tags/buildTagTree';
+import { isImeComposing } from '@/lib/ime';
 
 export function TagsPage() {
   const navigate = useNavigate();
@@ -464,6 +465,7 @@ function TagFormDialog({
             setError(undefined);
           }}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               submit();

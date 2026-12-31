@@ -21,6 +21,7 @@ import {
   useSubscribeFeed,
   useUnsubscribeFeed,
 } from '@/hooks/queries/feeds';
+import { isImeComposing } from '@/lib/ime';
 
 const CADENCE_OPTIONS: SelectOption[] = [
   { value: 'off', label: '仅手动' },
@@ -101,6 +102,7 @@ export function FeedsPage() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') onSubscribe();
           }}
         />

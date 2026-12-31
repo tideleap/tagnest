@@ -28,6 +28,7 @@ import {
 import { api, qs } from '@/lib/api';
 import { cx } from '@/lib/cx';
 import { toast } from '@/components/ui/Toast';
+import { isImeComposing } from '@/lib/ime';
 
 const SCOPE_LABEL: Record<string, string> = {
   inbox: '收件箱',
@@ -326,6 +327,7 @@ function CollectionFormDialog({
             setError(undefined);
           }}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               submit();

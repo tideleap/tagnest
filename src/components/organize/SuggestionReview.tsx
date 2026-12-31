@@ -14,6 +14,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, SegmentedControl, Skeleton } 
 import { cx } from '@/lib/cx';
 import { useDecideSuggestions } from '@/hooks/queries/organize';
 import { displayHost } from '@/lib/url';
+import { isImeComposing } from '@/lib/ime';
 
 /**
  * The review queue — where AI output becomes library data, or does not.
@@ -823,6 +824,7 @@ function TagProposal({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if (e.key === 'Enter') {
                 const name = draft.trim();
                 if (name && name !== proposed) {
@@ -933,6 +935,7 @@ function TagProposal({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               const name = draft.trim();
               if (name && name !== item.tagName) {

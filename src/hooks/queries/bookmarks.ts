@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import type { Bookmark, BookmarkInput, BookmarkPatch, BookmarkQuery, Page, SimilarBookmarks } from '@shared/types';
 import { api, qs } from '@/lib/api';
 import { toast } from '@/components/ui/Toast';
@@ -23,6 +29,11 @@ export function useBookmarks(query: BookmarkQuery, enabled = true) {
       ),
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 30_000,
+    // Keep the previous result on screen while a new filter/search resolves
+    // (instead of flashing the skeleton on every keystroke); callers that page
+    // through results must check `isPlaceholderData` before fetching more,
+    // because the old cursor belongs to the previous query.
+    placeholderData: keepPreviousData,
     enabled,
   });
 }

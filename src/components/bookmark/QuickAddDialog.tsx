@@ -6,6 +6,7 @@ import { TagPicker } from './TagPicker';
 import { useOverlay } from '@/stores/ui';
 import { useCreateBookmark, useFetchMetadata } from '@/hooks/queries';
 import { normalizeUrl } from '@/lib/url';
+import { isImeComposing } from '@/lib/ime';
 
 /**
  * The clipboard auto-fill is best-effort. When the browser denies it we used
@@ -127,6 +128,7 @@ export function QuickAddDialog() {
           }}
           onBlur={(e) => pullMetadata(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               pullMetadata(url);

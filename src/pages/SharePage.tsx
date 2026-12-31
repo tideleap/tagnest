@@ -11,6 +11,7 @@ import { api, HttpError } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/stores/auth';
 import { useCollectShare } from '@/hooks/queries/shares';
+import { APP_TITLE, useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 /** The palettes a share page can render with (subset of the app themes). */
 const VALID_PALETTES: SharePalette[] = ['light', 'dark', 'aurora', 'blossom', 'starlight'];
@@ -83,6 +84,11 @@ export function SharePage() {
   const gatePalette: SharePalette = VALID_PALETTES.includes(gatePaletteRaw as SharePalette)
     ? (gatePaletteRaw as SharePalette)
     : 'light';
+
+  // Public pages own their tab title: the share's own name once known (or the
+  // title carried by a password gate), falling back to a neutral label.
+  const shareTitle = (data?.title || gateTitle || '').trim();
+  useDocumentTitle(shareTitle ? `${shareTitle} · ${APP_TITLE}` : `分享 · ${APP_TITLE}`);
 
   // Jump to top whenever the slug changes — a share page is a destination,
   // not a scroll position to preserve.

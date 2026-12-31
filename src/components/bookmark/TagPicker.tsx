@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { IconButton, Input, TagChip } from '@/components/ui';
 import { useTags } from '@/hooks/queries';
+import { isImeComposing } from '@/lib/ime';
 
 export interface TagPickerProps {
   value: string[];
@@ -56,6 +57,7 @@ export function TagPicker({ value, onChange, label = '标签', hint }: TagPicker
         onFocus={() => setFocused(true)}
         onBlur={() => window.setTimeout(() => setFocused(false), 120)}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if (e.key === 'Enter' || e.key === ',') {
             e.preventDefault();
             add(draft);

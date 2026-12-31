@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/stores/auth';
 import { useTheme } from '@/stores/ui';
+import { useRouteDocumentTitle } from '@/hooks/useDocumentTitle';
 import { Spinner, Toaster } from '@/components/ui';
 import { Atmosphere } from '@/components/atelier';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -97,6 +98,9 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
   const themeMode = useTheme((s) => s.mode);
+
+  // Every tab is a different place in the app — reflect that in the tab title.
+  useRouteDocumentTitle();
 
   useEffect(() => {
     void bootstrap();

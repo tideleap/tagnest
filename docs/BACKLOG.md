@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 105 条（其中 2 条为跨文档别名），独立需求 103 项：✅ done 98 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
+> 登记 109 条（其中 2 条为跨文档别名），独立需求 107 项：✅ done 102 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -229,6 +229,10 @@ npm run backlog:write   # 重新生成下方状态表
 | `AI-EMPTYTAG-3` | 分类/重命名轨道同构缺口：callCategorizeWithRetryAndRepair / callRenameWithRetryAndRepair 仍用 items.length===0 触发修复回合，且 categorizeGroup/renameGroup 丢弃该错误 | P2 | ✅ done | 8/8 | 2026-08-31 收口：callCategorizeWithRetryAndRepair/callRenameWithRetryAndRepair 改用「零可用放置/重命名」触发修复轮并透出模型原文；categorizeGroup/renameGroup 末尾由 error:null 改为 error 透传，使该错误抵达 outcome 并覆盖静默空诊断。回归测试见 tests/categorize-engine.test.ts 与 tests/rename-engine.test.ts 的 EMPTYTAG-3 describe。 |
 | `CR-1` | 全面代码审查优化：分类树加载+parent_id回溯三处重复逻辑去重；空搜索输入短路 | P2 | ✅ done | 5/5 | 2026-09-01 实施并上线（提交 d248b7ca，生产 build 2026-09-01-code-review-1）：store.ts 提取共享 loadTagNodes()+deriveCategoryPathFromNodes()，供 loadCategoryTree/deriveCategoryPaths/loadCategoryWritebackPage 复用，删除约40行重复的标签树加载+内存回溯；db.ts parseSearchQuery 对空/纯空白输入提前返回。行为保持（返回值/子树计数/分页顺序不变），后端 1151/1151 全绿 + typecheck + eslint 0 error。其余审查维度（依赖管理/类型安全/调试日志/N+1/重试正确性/TODO）审计通过无需改动。 |
 | `AI-PERF-2` | 网关偏慢致 56 条书签域名兜底：换更快模型/网关后重跑整理 | P1 | ⏸ blocked-external | 2/2 | 非代码回归：自诊断/兜底/补跑三层防线均按设计工作。数字解码——分区预算 25s（TN_PARTITION_BUDGET_MS 默认），前端 PARTITION=4（organize.ts:435），21.4÷4=5.35s/条 精确吻合；诊断分支 providers.ts:312 命中条件=分区信号已中止且 preModelMs=25000−21400=3600<6000ms → 判定网关本身慢（非抓取挤占）。根因：网关速率从 8/31 实测 ~4.2s/条 下滑至 5.35s/条（约 +27%），4 条×5.35≈21.4s+抓取 3.6s 顶到 25s 墙。补跑（方案F，MAX_PASSES=2）未救回因每轮用同样 4 条分片+同一慢网关。处置（用户已拍板）：Settings→AI 换更快模型/网关后按原范围重跑；重跑安全——旧兜底建议被 delete-then-insert 替换（store.ts:417），needs_review=1 的兜底标签从未自动应用（store.ts:765），56 条在库中仍无已应用标签。安全速率线：PARTITION=4 下需 ≤~4.25s/条（最坏抓取 8s），舒适目标 ≤4s/条。完成判据：换网关重跑后 56 条获得模型标签、确认队列兜底项清零。若新网关仍 ≥5s/条，回退方案=分片 4→3 代码缓解（另立条目，需部署）。 |
+| `UX-1` | 全局搜索跨页跳转：非图书馆页面输入关键词直接跳转 /library/all?q= | P2 | ✅ done | 2/2 | 此前 TopBar 只往当前 URL 写 ?q=，但只有 LibraryPage 消费该参数：在 /tags、/dashboard、/settings 等页面搜索毫无反应。现在非 /library/* 路由下输入会 navigate 到 /library/all?q=…（保留历史记录可后退），已在图书馆内的行为不变。新增 TopBar.test.tsx 覆盖两个分支。 |
+| `UX-2` | 路由级文档标题：每个标签页显示当前页面（含公开分享页自有标题） | P2 | ✅ done | 4/4 | 此前 document.title 恒为 index.html 的 TagNest，多标签页无法区分。titleForLocation 为纯函数（/library/:scope 映射收件箱/全部书签/…，q 截断 24 字，tagIds 显示标签筛选），useRouteDocumentTitle 在 App 挂载一次；/s/:slug 由 SharePage 按分享标题自行设置。20 条单测覆盖映射与写入。 |
+| `UX-3` | 中文输入法合成保护：Enter/Esc 不误触发提交、添加标签或执行命令 | P2 | ✅ done | 5/5 | 全仓此前零处 isComposing 判断：中文拼音选字按 Enter 会提前把拼音当标签添加（TagPicker/BulkActionBar/QuickAddDialog）、在命令面板执行首项、在新建表单提前提交。新增 shared helper isImeComposing（isComposing || keyCode===229）并在 12 个输入 handler（13 处）首行短路，TopBar 的 Esc 清搜索同样受保护。 |
+| `UX-4` | 图书馆筛选切换：保留旧结果防闪屏、结果变化滚动复位、placeholder 期不翻页 | P2 | ✅ done | 3/3 | useBookmarks 加 placeholderData: keepPreviousData：换筛选/搜索词时不再每次闪骨架屏，旧结果保留到新结果到达（总数徽标处显示 Spinner 提示正在更新）。LibraryPage 在两处自动分页 effect 守卫 isPlaceholderData，避免拿旧数据的 cursor 去拉新查询的下一页；筛选/搜索/排序/密度变化时把内部滚动容器复位到顶部（AppLayout 只在 pathname 变化时重挂，search 变化不会自动复位）。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 
