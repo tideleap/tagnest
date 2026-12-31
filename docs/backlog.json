@@ -2515,6 +2515,116 @@
       }
     ],
     "note": "根因：(1) 分类提示词写「拿不准时选「其他」」且「其他」描述为「无法归入以上领域」，分类轨道不抓正文只凭标题/网址/描述，模型信息不足时保守地大量选「其他」；(2) canonicalDomain 只做精确别名匹配，模型输出的带注释/未收录写法（「开发技术（编程）」「AI工具」「开发工具」「新闻资讯」「生活服务」等）全部静默落到 其他；(3) 旧答案被 ai:cat 缓存复用。修复：shared/categoryScheme 扩充常见模型同义词并新增 resolveModelDomain（精确→去括号注释→最长别名前缀/包含匹配；canonicalDomain 保持严格供导入导出），引擎 pickedDomain 与反馈改名改用宽松映射；提示词将「其他」明确为最后选择，信息不足时选最接近领域并降低 confidence/needsReview，补充知乎/B 站/Notion 等示例，常见站点类型提示；CATEGORIZE_PROMPT_VERSION → 2026-12-31.2 使旧缓存整体失效；docs/CATEGORY-SCHEME.md 同步。"
+  },
+  {
+    "id": "UI-IA-1",
+    "title": "UI 信息架构重造：统一 PAGE_META、首页按任务优先级重排、书签库页内分区条、移动端底部栏纳入 AI 整理、设置分区归组、收件箱徽标口径对齐",
+    "source": "2026-12-31 用户请求：以产品经理视角对首页到各功能页面做整体重造（信息架构、页面层级、操作流程、视觉排列）",
+    "priority": "P1",
+    "status": "done",
+    "evidence": [
+      {
+        "type": "grep",
+        "path": "src/lib/pageMeta.ts",
+        "pattern": "export const PAGE_META"
+      },
+      {
+        "type": "grep",
+        "path": "src/lib/pageMeta.test.ts",
+        "pattern": "single source of truth"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/Sidebar.tsx",
+        "pattern": "PAGE_META.libraryInbox"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/Sidebar.tsx",
+        "pattern": "按标签浏览"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/Sidebar.test.tsx",
+        "pattern": "exact inbox-scope count"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/MobileTabBar.tsx",
+        "pattern": "to: '/organize'"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/MobileTabBar.test.tsx",
+        "pattern": "AI 整理 a mobile entry point"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/TopBar.tsx",
+        "pattern": "打开命令面板"
+      },
+      {
+        "type": "grep",
+        "path": "src/components/layout/TopBar.test.tsx",
+        "pattern": "command palette discoverability"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/DashboardPage.tsx",
+        "pattern": "setQuickAddOpen\\(true\\)"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/DashboardPage.tsx",
+        "pattern": "title=\"待处理\""
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/DashboardPage.tsx",
+        "pattern": "更多工具"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/DashboardPage.test.tsx",
+        "pattern": "orders the six sections"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/LibraryPage.tsx",
+        "pattern": "function ScopeTabs"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/SettingsPage.tsx",
+        "pattern": "SECTION_GROUPS"
+      },
+      {
+        "type": "grep",
+        "path": "src/pages/SettingsPage.test.tsx",
+        "pattern": "groups the 13 panes"
+      },
+      {
+        "type": "grep",
+        "path": "functions/api/stats.ts",
+        "pattern": "AS inbox"
+      },
+      {
+        "type": "grep",
+        "path": "shared/types.ts",
+        "pattern": "inbox: number"
+      },
+      {
+        "type": "grep",
+        "path": "tests/stats.test.ts",
+        "pattern": "inbox scope parity"
+      },
+      {
+        "type": "grep",
+        "path": "docs/UI-IA-REDESIGN.md",
+        "pattern": "逐页重造清单"
+      }
+    ],
+    "note": "根因：(1) 首页主按钮「添加书签」跳收件箱而非打开 QuickAdd；「需要你处理」把回收站/归档当待办，待分类缺失；「快捷入口」与侧栏重复。(2) 侧栏收件箱徽标用 stats.untagged（含已归档）与 inbox scope 口径不一致；分组中英双语且标签树组与标签管理页重名。(3) 书签库 5 分区只能经侧栏切换；移动端底部栏无 AI 整理入口。(4) 设置 13 分区平铺，移动端横向滚动。(5) 页头 eyebrow/index 各页硬编码且缺号，与侧栏顺序不一致。修复：新增 src/lib/pageMeta.ts（PAGE_META 16 项 + SCOPE_PAGE_KEY）作为侧栏/页头/标题单一事实源并接入 12 个页面；GET /api/stats 新增 inbox（活、未归档、无标签）与 inbox scope 严格同口径，Sidebar/Dashboard 改读 stats.inbox；首页重排为 待处理（收件箱/待分类/AI 整理）→ 书签体检 → 最近添加 → 书签库构成（全部/收藏/已归档/回收站）→ 热门标签 → 更多工具，Hero 主按钮打开 QuickAdd；LibraryPage 新增 ScopeTabs 页内分区条；MobileTabBar 改为 概览/书签/＋/整理/标签；TopBar 搜索占位符改自然语言并新增可见命令面板按钮；SettingsPage 13 分区归为 4 组 + 移动端 Select；侧栏分组标题改纯中文、标签树组更名「按标签浏览」。全部路由/深链/写操作/快捷键保留，未删减任何核心能力；BUILD_VERSION → 2026-12-31-ui-ia-redesign；方案文档 docs/UI-IA-REDESIGN.md。"
   }
   ]
 }

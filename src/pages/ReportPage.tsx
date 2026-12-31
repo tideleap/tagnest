@@ -6,6 +6,7 @@ import { useStats, useStatsTrend } from '@/hooks/queries';
 import { useHealthReport } from '@/hooks/queries/health';
 import { useAiOverview } from '@/hooks/queries/organize';
 import { useTags } from '@/hooks/queries';
+import { PAGE_META } from '@/lib/pageMeta';
 
 /**
  * A3 — the statistics report page.
@@ -51,8 +52,8 @@ export function ReportPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         icon={<BarChart3 size={14} aria-hidden />}
-        eyebrow="数据洞察"
-        index="11 / 16"
+        eyebrow={PAGE_META.report.section}
+        index={PAGE_META.report.index}
         title="报告"
         description="书签库的整体画像——规模、标签分布、收藏趋势、AI 贡献与健康度，一页看全。"
       />

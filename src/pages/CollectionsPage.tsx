@@ -26,6 +26,7 @@ import {
   useRenameCollection,
 } from '@/hooks/queries';
 import { isImeComposing } from '@/lib/ime';
+import { PAGE_META } from '@/lib/pageMeta';
 
 export function CollectionsPage() {
   const navigate = useNavigate();
@@ -45,8 +46,8 @@ export function CollectionsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         icon={<FolderIcon size={14} aria-hidden />}
-        eyebrow="整理分类"
-        index="09 / 16"
+        eyebrow={PAGE_META.collections.section}
+        index={PAGE_META.collections.index}
         title="集合"
         description="把书签收进持久、可分享的收藏夹——比标签更稳定，比标签页组更适合长期保存。一个书签可以属于多个集合。"
       >

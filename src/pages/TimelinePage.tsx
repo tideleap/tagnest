@@ -6,6 +6,7 @@ import { Button, EmptyState, PageHeader, RemoteImage, Skeleton, TagChip } from '
 import { Reveal } from '@/components/atelier';
 import { useBookmarks } from '@/hooks/queries';
 import { displayHost, faviconFor } from '@/lib/url';
+import { PAGE_META } from '@/lib/pageMeta';
 
 /**
  * O4 — Timeline view.
@@ -48,8 +49,8 @@ export function TimelinePage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <PageHeader
         icon={<CalendarClock size={20} aria-hidden />}
-        eyebrow="浏览"
-        index="10 / 16"
+        eyebrow={PAGE_META.timeline.section}
+        index={PAGE_META.timeline.index}
         title="时间线"
         description="按收藏时间回顾你的书签，最新的在最上面。"
       />

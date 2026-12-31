@@ -28,6 +28,7 @@ import {
 } from '@/hooks/queries';
 import { api, qs } from '@/lib/api';
 import { cx } from '@/lib/cx';
+import { PAGE_META } from '@/lib/pageMeta';
 import { toast } from '@/components/ui/Toast';
 import { isImeComposing } from '@/lib/ime';
 
@@ -129,8 +130,8 @@ export function CollectionDetail() {
             aria-hidden
           />
         }
-        eyebrow={isSmart ? '智能集合' : '集合'}
-        index="09 / 16"
+        eyebrow={isSmart ? '智能集合' : PAGE_META.collections.section}
+        index={PAGE_META.collections.index}
         title={collection.name}
         description={
           isSmart

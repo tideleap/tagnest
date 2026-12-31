@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Archive,
@@ -41,6 +41,7 @@ import {
   useRecordVisit,
   useReorderBookmarks,
   useRestoreBookmarks,
+  useStats,
   useTags,
   useToggleFavorite,
   useTrashBookmarks,
@@ -53,17 +54,12 @@ import { useVault } from '@/stores/vault';
 import { toast } from '@/components/ui/Toast';
 import { cx } from '@/lib/cx';
 import { isImeComposing } from '@/lib/ime';
+import { PAGE_META, SCOPE_PAGE_KEY } from '@/lib/pageMeta';
 
 const VALID_SCOPES: BookmarkScope[] = ['inbox', 'all', 'favorites', 'archive', 'trash'];
 
-/** Editorial section index per scope, matching the sidebar order (16 sections). */
-const SCOPE_INDEX: Record<BookmarkScope, string> = {
-  inbox: '02 / 16',
-  all: '03 / 16',
-  favorites: '04 / 16',
-  archive: '05 / 16',
-  trash: '15 / 16',
-};
+/** Left-to-right order of the in-page scope switcher (mirrors the sidebar). */
+const SCOPE_ORDER: BookmarkScope[] = ['all', 'inbox', 'favorites', 'archive', 'trash'];
 
 const SCOPE_META: Record<
   BookmarkScope,
@@ -382,8 +378,8 @@ export function LibraryPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         icon={<HeaderIcon size={16} aria-hidden />}
-        eyebrow="书签分区"
-        index={SCOPE_INDEX[scope]}
+        eyebrow={PAGE_META[SCOPE_PAGE_KEY[scope]].section}
+        index={PAGE_META[SCOPE_PAGE_KEY[scope]].index}
         title={title}
       >
         {!isLoading && (
@@ -431,6 +427,8 @@ export function LibraryPage() {
           <span className="hidden text-2xs text-ink-muted lg:inline">拖动书签左侧手柄可调整顺序</span>
         )}
       </PageHeader>
+
+      <ScopeTabs scope={scope} />
 
       {activeTags.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5">
@@ -529,7 +527,7 @@ export function LibraryPage() {
         <div
           ref={scrollRef}
           className="scrollbar-slim min-h-0 flex-1 overflow-y-auto"
-          style={{ maxHeight: 'calc(100dvh - 11rem)' }}
+          style={{ maxHeight: 'calc(100dvh - 13.5rem)' }}
         >
           {viewMode === 'category' ? (
             <CategoryView bookmarks={items} tags={tags ?? []} />
@@ -817,5 +815,56 @@ function SaveSmartCollectionDialog({
         </p>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * In-page scope switcher — the five library views as one horizontal strip with
+ * live counts.
+ *
+ * Why it exists: the library scopes used to be reachable only through the
+ * sidebar. On phones the sidebar is behind a hamburger (or the bottom bar,
+ * which can only surface two scopes), so moving from 全部 to 收件箱 or 归档
+ * meant opening the drawer. The strip makes the library self-contained and
+ * mirrors the sidebar group so both surfaces agree on order and naming.
+ */
+function ScopeTabs({ scope }: { scope: BookmarkScope }) {
+  const { data: stats } = useStats();
+  const counts: Record<BookmarkScope, number | undefined> = {
+    all: stats?.bookmarks,
+    inbox: stats?.inbox ?? stats?.untagged,
+    favorites: stats?.favorites,
+    archive: stats?.archived,
+    trash: stats?.trashed,
+  };
+
+  return (
+    <nav aria-label="书签分区切换" className="scrollbar-slim -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+      {SCOPE_ORDER.map((s) => {
+        const m = SCOPE_META[s];
+        const Icon = m.icon;
+        const active = s === scope;
+        const count = counts[s];
+        return (
+          <Link
+            key={s}
+            to={`/library/${s}`}
+            aria-current={active ? 'page' : undefined}
+            className={cx(
+              'focus-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-150 ease-out-soft',
+              active
+                ? 'border-brand-line bg-brand-soft text-brand-ink'
+                : 'border-line bg-surface text-ink-soft hover:border-line-strong hover:bg-surface-hover hover:text-ink',
+            )}
+          >
+            <Icon size={14} aria-hidden />
+            {m.title}
+            {count !== undefined && count > 0 && (
+              <span className="tabular-nums opacity-70">{count > 999 ? '999+' : count}</span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

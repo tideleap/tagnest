@@ -338,7 +338,13 @@ export interface Stats {
   favorites: number;
   archived: number;
   trashed: number;
+  /** Live bookmarks with no tag at all (includes archived ones). */
   untagged: number;
+  /**
+   * Live, unarchived bookmarks with no tag at all — exactly the `inbox` scope.
+   * The sidebar inbox badge reads this so it matches what the inbox shows.
+   */
+  inbox: number;
   addedLast7Days: number;
   /** Live bookmarks that already carry a primary category (CS-P4-2 / C5-4). */
   categorized: number;

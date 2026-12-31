@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Archive,
   ArrowUpRight,
+  CalendarClock,
+  Download,
+  Folder,
   FolderOpen,
+  FolderTree,
   Inbox,
+  Lock,
   Plus,
+  Rss,
   Sparkles,
-  Star,
   Stethoscope,
-  Tag as TagIcon,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import { useStats, useBookmarks, useTags, useHealthReport } from '@/hooks/queries';
@@ -18,23 +20,194 @@ import { Button, Skeleton, TagChip } from '@/components/ui';
 import { RemoteImage } from '@/components/ui';
 import { CartoonMascot } from '@/components/decor/CartoonMascot';
 import { KineticText, Magnetic, Reveal, Stagger, TiltCard } from '@/components/atelier';
+import { useOverlay } from '@/stores/ui';
 import { displayHost, faviconFor, relativeTime } from '@/lib/url';
 import { cx } from '@/lib/cx';
 
 /** Shared paper-card surface: hairline border, lit top edge, one soft lift. */
-const CARD_SURFACE =
-  'rounded-2xl border border-line bg-surface surface-paper shadow-raised transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-brand-line hover:shadow-float';
+const CARD_BASE =
+  'rounded-2xl border surface-paper shadow-raised transition-all duration-200 ease-out-soft hover:-translate-y-0.5 hover:shadow-float';
+const CARD_SURFACE = `${CARD_BASE} border-line bg-surface hover:border-brand-line`;
+/** Brand-tinted variant reserved for the AI action card (the one loud tile). */
+const CARD_BRAND = `${CARD_BASE} border-brand-line bg-brand-wash hover:border-brand`;
+
+/**
+ * The dashboard is the product's "home" — it answers one question first:
+ * **what needs me right now?** Everything else (health, recent, composition,
+ * tags, secondary tools) is reference material stacked underneath in that
+ * order.
+ *
+ * Hierarchy (top → bottom):
+ *   01 待处理      收件箱 · 待分类 · AI 整理 — the only section with numbers
+ *                  that imply an action; empty queues read as "已清空".
+ *   02 书签体检     health score + one CTA.
+ *   03 最近添加     what just landed (main column).
+ *   04 书签库构成   the four library states (全部 / 收藏 / 归档 / 回收站).
+ *   05 热门标签     quick filter entry points.
+ *   06 更多工具     the low-frequency destinations that the sidebar tucks
+ *                  into collapsed groups — a discoverability shelf, not a
+ *                  second copy of the whole navigation.
+ */
+export function DashboardPage() {
+  const stats = useStats();
+  const s = stats.data;
+  const loading = stats.isLoading;
+  const failed = stats.isError;
+  const setQuickAddOpen = useOverlay((st) => st.setQuickAddOpen);
+
+  const inboxCount = s?.inbox ?? s?.untagged ?? 0;
+  const uncategorized = s?.uncategorized ?? 0;
+
+  const queues = [
+    {
+      icon: <Inbox size={19} aria-hidden />,
+      label: '收件箱',
+      hint: inboxCount > 0 ? '还没打标签，先整理它们' : '收件箱已经清空了',
+      count: inboxCount,
+      to: '/library/inbox',
+    },
+    {
+      icon: <FolderTree size={19} aria-hidden />,
+      label: '待分类',
+      hint: uncategorized > 0 ? '还没指定主分类，去分类' : '每条书签都有主分类了',
+      count: uncategorized,
+      to: '/organize?mode=category',
+    },
+  ];
+
+  const quickLinks = [
+    { to: '/collections', icon: <Folder size={17} aria-hidden />, label: '集合' },
+    { to: '/tab-groups', icon: <FolderOpen size={17} aria-hidden />, label: '标签页组' },
+    { to: '/timeline', icon: <CalendarClock size={17} aria-hidden />, label: '时间线' },
+    { to: '/feeds', icon: <Rss size={17} aria-hidden />, label: 'RSS 订阅' },
+    { to: '/private', icon: <Lock size={17} aria-hidden />, label: '私密保险库' },
+    { to: '/import', icon: <Download size={17} aria-hidden />, label: '导入导出' },
+  ];
+
+  return (
+    <div className="flex flex-col gap-7">
+      <Hero
+        total={s?.bookmarks}
+        added={s?.addedLast7Days}
+        loading={loading}
+        failed={failed}
+        onAdd={() => setQuickAddOpen(true)}
+      />
+
+      {!loading && !failed && s?.bookmarks === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-soft bg-brand-wash p-5 text-sm text-ink-soft">
+          <p className="min-w-0">收藏夹还是空的——添加第一条书签，开始搭建你的秩序。</p>
+          <Button size="sm" variant="primary" iconLeft={<Plus size={15} aria-hidden />} onClick={() => setQuickAddOpen(true)}>
+            添加第一条
+          </Button>
+        </div>
+      )}
+
+      {failed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-caution bg-caution-soft px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-ink-soft">统计数据加载失败，下面的数字暂时无法显示。这不影响你的书签数据。</p>
+          <Button size="sm" variant="secondary" onClick={() => void stats.refetch()} loading={stats.isFetching}>
+            重试
+          </Button>
+        </div>
+      )}
+
+      <section aria-label="待处理">
+        <SectionHead index="01" title="待处理" note="需要你决定的书签" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {queues.map((q, i) => (
+            <QueueCard key={q.to} index={i} {...q} loading={loading} failed={failed} />
+          ))}
+          <ActionCard
+            index={2}
+            icon={<Sparkles size={19} aria-hidden />}
+            label="AI 整理"
+            hint={inboxCount > 0 ? '让 AI 为待整理书签生成标签或分类建议' : '全库标签与分类健康检查'}
+            cta="打开工作台"
+            to="/organize"
+          />
+        </div>
+      </section>
+
+      <section aria-label="书签体检">
+        <SectionHead index="02" title="书签体检" note="一键看清库里的冗余与孤儿" />
+        <HealthCard />
+      </section>
+
+      {/* Responsive composition: a wide main column + a slim right rail on
+          desktop; both stack on phones and tablets. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <section aria-label="最近添加">
+            <SectionHead index="03" title="最近添加" note="最新的收藏，点开看全部" />
+            <RecentBookmarks />
+          </section>
+
+          <section aria-label="书签库构成">
+            <SectionHead index="04" title="书签库构成" note="你的收藏形状" />
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <StatCard index={0} label="全部书签" value={s?.bookmarks} loading={loading} failed={failed} to="/library/all" />
+              <StatCard index={1} label="收藏" value={s?.favorites} loading={loading} failed={failed} to="/library/favorites" />
+              <StatCard index={2} label="已归档" value={s?.archived} loading={loading} failed={failed} to="/library/archive" />
+              <StatCard index={3} label="回收站" value={s?.trashed} loading={loading} failed={failed} to="/library/trash" />
+            </div>
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <section aria-label="热门标签">
+            <SectionHead index="05" title="热门标签" note={s ? `${s.tags} 个标签` : '用得最多的标签'} />
+            <TagCloud />
+          </section>
+
+          <section aria-label="更多工具">
+            <SectionHead index="06" title="更多工具" note="不常用但找得到" />
+            {/* Hairline index grid — 1px separators instead of six floating
+                cards, so the block reads as a printed contents list. */}
+            <Stagger className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line-soft shadow-raised">
+              {quickLinks.map((a) => (
+                <Link
+                  key={a.to}
+                  to={a.to}
+                  className="group flex items-center gap-2.5 bg-surface px-3 py-3 text-sm font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-ink"
+                >
+                  <span className="shrink-0 text-brand-ink transition-transform duration-200 ease-out-soft group-hover:-translate-y-0.5">
+                    {a.icon}
+                  </span>
+                  <span className="truncate">{a.label}</span>
+                </Link>
+              ))}
+            </Stagger>
+          </section>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface surface-paper py-4 shadow-raised">
+        <KineticText duration={30} separator={<Sparkles size={14} className="text-brand-accent" aria-hidden />}>
+          {['书签', '标签', 'AI 整理', '网页快照', '时间线', '集合', '检索', '归档'].map((w) => (
+            <span key={w} className="flex items-center gap-2.5 text-sm font-medium tracking-wide text-ink-soft">
+              {w}
+              <span className="text-brand-accent">/</span>
+            </span>
+          ))}
+        </KineticText>
+      </div>
+    </div>
+  );
+}
 
 function Hero({
   total,
   added,
   loading,
   failed,
+  onAdd,
 }: {
   total?: number;
   added?: number;
   loading?: boolean;
   failed?: boolean;
+  onAdd: () => void;
 }) {
   const navigate = useNavigate();
 
@@ -78,7 +251,7 @@ function Hero({
                 variant="primary"
                 size="lg"
                 iconLeft={<Plus size={16} aria-hidden />}
-                onClick={() => navigate('/library/inbox')}
+                onClick={onAdd}
               >
                 添加书签
               </Button>
@@ -111,7 +284,9 @@ function Hero({
   );
 }
 
-function AttentionCard({
+/** A pending queue: number first, label second, hint third. Empty queues
+ *  step back visually (neutral tile) so the eye lands on the backlog. */
+function QueueCard({
   icon,
   label,
   hint,
@@ -130,31 +305,90 @@ function AttentionCard({
   to: string;
   index: number;
 }) {
+  const active = (count ?? 0) > 0;
   return (
     <Reveal delay={index * 60}>
       <TiltCard className="h-full" max={6}>
-        <Link to={to} className={cx('spotlight group flex h-full items-center gap-4 p-4', CARD_SURFACE)}>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-ink transition-colors duration-200 group-hover:bg-brand group-hover:text-on-brand">
-            {icon}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-sm font-semibold text-ink">{label}</span>
-              {count !== undefined && (
-                <span className="font-display text-2xl font-bold tabular-nums leading-none text-ink">
-                  {loading ? <Skeleton className="h-7 w-8" /> : count}
-                </span>
+        <Link
+          to={to}
+          aria-label={label}
+          className={cx('spotlight group flex h-full flex-col gap-4 p-4', CARD_SURFACE)}
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span
+              className={cx(
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-200',
+                active
+                  ? 'bg-brand-soft text-brand-ink group-hover:bg-brand group-hover:text-on-brand'
+                  : 'bg-sunken text-ink-muted',
               )}
+            >
+              {icon}
             </span>
-            <span className="mt-1 block truncate text-2xs text-ink-muted">
+            <ArrowUpRight
+              size={16}
+              className="shrink-0 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
+              aria-hidden
+            />
+          </span>
+          <span className="block min-w-0">
+            <span className="flex items-baseline gap-2">
+              <span className="font-display text-3xl font-bold tabular-nums leading-none text-ink">
+                {loading ? <Skeleton className="h-8 w-10" /> : failed ? '—' : (count ?? 0)}
+              </span>
+              <span className="truncate text-sm font-semibold text-ink">{label}</span>
+            </span>
+            <span className="mt-1.5 block truncate text-2xs text-ink-muted">
               {failed ? '数据暂不可用' : hint}
             </span>
           </span>
-          <ArrowUpRight
-            size={16}
-            className="shrink-0 text-ink-faint transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-brand-ink"
-            aria-hidden
-          />
+        </Link>
+      </TiltCard>
+    </Reveal>
+  );
+}
+
+/** A one-tap action that has no backlog number of its own (AI 整理). */
+function ActionCard({
+  icon,
+  label,
+  hint,
+  cta,
+  to,
+  index,
+}: {
+  icon: ReactNode;
+  label: string;
+  hint: string;
+  cta: string;
+  to: string;
+  index: number;
+}) {
+  return (
+    <Reveal delay={index * 60}>
+      <TiltCard className="h-full" max={6}>
+        <Link
+          to={to}
+          aria-label={label}
+          className={cx('spotlight group flex h-full flex-col gap-4 p-4', CARD_BRAND)}
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand transition-transform duration-200 ease-out-soft group-hover:scale-105">
+              {icon}
+            </span>
+            <ArrowUpRight
+              size={16}
+              className="shrink-0 text-brand-ink transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
+              aria-hidden
+            />
+          </span>
+          <span className="block min-w-0">
+            <span className="block text-sm font-semibold text-ink">{label}</span>
+            <span className="mt-1.5 block text-2xs leading-relaxed text-ink-soft">{hint}</span>
+            <span className="mt-2 inline-flex items-center gap-1 text-2xs font-semibold text-brand-ink">
+              {cta}
+            </span>
+          </span>
         </Link>
       </TiltCard>
     </Reveal>
@@ -370,148 +604,5 @@ function HealthCard() {
         </section>
       </TiltCard>
     </Reveal>
-  );
-}
-
-export function DashboardPage() {
-  const stats = useStats();
-  const s = stats.data;
-  const loading = stats.isLoading;
-  const failed = stats.isError;
-
-  const attention = [
-    {
-      icon: <Inbox size={20} aria-hidden />,
-      label: '收件箱',
-      hint: s && s.untagged > 0 ? '先收进收件箱整理' : '收件箱已经清空了',
-      count: s?.untagged,
-      to: '/library/inbox',
-    },
-    {
-      icon: <Trash2 size={20} aria-hidden />,
-      label: '回收站',
-      hint: s && s.trashed > 0 ? '删除的书签保留 30 天' : '回收站是空的',
-      count: s?.trashed,
-      to: '/library/trash',
-    },
-    {
-      icon: <Archive size={20} aria-hidden />,
-      label: '归档',
-      hint: '暂时用不到，先移出主视图',
-      count: s?.archived,
-      to: '/library/archive',
-    },
-    {
-      icon: <Sparkles size={20} aria-hidden />,
-      label: 'AI 整理',
-      hint: s && s.untagged > 0 ? '让 AI 帮未打标书签生成标签' : '全库标签健康检查',
-      count: undefined,
-      to: '/organize',
-    },
-  ];
-
-  const quickLinks = [
-    { to: '/library/inbox', icon: <Inbox size={17} aria-hidden />, label: '收件箱' },
-    { to: '/library/favorites', icon: <Star size={17} aria-hidden />, label: '收藏' },
-    { to: '/library/archive', icon: <Archive size={17} aria-hidden />, label: '归档' },
-    { to: '/tags', icon: <TagIcon size={17} aria-hidden />, label: '管理标签' },
-    { to: '/tab-groups', icon: <FolderOpen size={17} aria-hidden />, label: '标签页组' },
-    { to: '/library/trash', icon: <Trash2 size={17} aria-hidden />, label: '回收站' },
-    { to: '/import', icon: <Upload size={17} aria-hidden />, label: '导入导出' },
-    { to: '/settings', icon: <Sparkles size={17} aria-hidden />, label: '设置' },
-  ];
-
-  return (
-    <div className="flex flex-col gap-7">
-      <Hero total={s?.bookmarks} added={s?.addedLast7Days} loading={loading} failed={failed} />
-
-      {!loading && !failed && s?.bookmarks === 0 && (
-        <div className="rounded-2xl border border-line-soft bg-brand-wash p-5 text-sm text-ink-soft">
-          收藏夹还是空的——添加第一条书签，开始搭建你的秩序。
-        </div>
-      )}
-
-      {failed && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-caution bg-caution-soft px-4 py-3">
-          <p className="min-w-0 flex-1 text-sm text-ink-soft">统计数据加载失败，下面的数字暂时无法显示。这不影响你的书签数据。</p>
-          <Button size="sm" variant="secondary" onClick={() => void stats.refetch()} loading={stats.isFetching}>
-            重试
-          </Button>
-        </div>
-      )}
-
-      <section aria-label="需要处理">
-        <SectionHead index="01" title="需要你处理" note="点一下就直奔那个分区" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {attention.map((a, i) => (
-            <AttentionCard key={a.to} index={i} {...a} loading={loading} failed={failed} />
-          ))}
-        </div>
-      </section>
-
-      <section aria-label="书签体检">
-        <SectionHead index="02" title="书签体检" note="一键看清库里的冗余与孤儿" />
-        <HealthCard />
-      </section>
-
-      {/* Responsive composition: a wide main column + a slim right rail on
-          desktop; both stack on phones and tablets. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-          <section aria-label="书签库构成">
-            <SectionHead index="03" title="书签库构成" note="你的收藏形状" />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <StatCard index={0} label="全部书签" value={s?.bookmarks} loading={loading} failed={failed} to="/library/all" />
-              <StatCard index={1} label="收藏" value={s?.favorites} loading={loading} failed={failed} to="/library/favorites" />
-              <StatCard index={2} label="已归档" value={s?.archived} loading={loading} failed={failed} to="/library/archive" />
-              <StatCard index={3} label="标签" value={s?.tags} loading={loading} failed={failed} to="/tags" />
-            </div>
-          </section>
-
-          <section aria-label="最近添加">
-            <SectionHead index="04" title="最近添加" note="最新的收藏，点开看全部" />
-            <RecentBookmarks />
-          </section>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-6">
-          <section aria-label="热门标签">
-            <SectionHead index="05" title="热门标签" note="用得最多的标签" />
-            <TagCloud />
-          </section>
-
-          <section aria-label="快捷入口">
-            <SectionHead index="06" title="快捷入口" note="像翻杂志一样点着玩" />
-            {/* Hairline index grid — 1px separators instead of eight floating
-                cards, so the block reads as a printed contents list. */}
-            <Stagger className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line-soft shadow-raised">
-              {quickLinks.map((a) => (
-                <Link
-                  key={a.to}
-                  to={a.to}
-                  className="group flex items-center gap-2.5 bg-surface px-3 py-3 text-sm font-medium text-ink transition-colors hover:bg-surface-hover hover:text-brand-ink"
-                >
-                  <span className="shrink-0 text-brand-ink transition-transform duration-200 ease-out-soft group-hover:-translate-y-0.5">
-                    {a.icon}
-                  </span>
-                  <span className="truncate">{a.label}</span>
-                </Link>
-              ))}
-            </Stagger>
-          </section>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface surface-paper py-4 shadow-raised">
-        <KineticText duration={30} separator={<Sparkles size={14} className="text-brand-accent" aria-hidden />}>
-          {['书签', '标签', 'AI 整理', '网页快照', '时间线', '集合', '检索', '归档'].map((w) => (
-            <span key={w} className="flex items-center gap-2.5 text-sm font-medium tracking-wide text-ink-soft">
-              {w}
-              <span className="text-brand-accent">/</span>
-            </span>
-          ))}
-        </KineticText>
-      </div>
-    </div>
   );
 }

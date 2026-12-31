@@ -20,6 +20,9 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
        SUM(CASE WHEN deleted_at IS NULL AND NOT EXISTS (
              SELECT 1 FROM bookmark_tags bt WHERE bt.bookmark_id = b.id
            ) THEN 1 ELSE 0 END) AS untagged,
+       SUM(CASE WHEN deleted_at IS NULL AND is_archived = 0 AND NOT EXISTS (
+             SELECT 1 FROM bookmark_tags bt WHERE bt.bookmark_id = b.id
+           ) THEN 1 ELSE 0 END) AS inbox,
        SUM(CASE WHEN deleted_at IS NULL AND EXISTS (
              SELECT 1 FROM bookmark_primary_category bpc WHERE bpc.bookmark_id = b.id
            ) THEN 1 ELSE 0 END) AS categorized
@@ -41,6 +44,7 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
     archived: Number(row?.archived ?? 0),
     trashed: Number(row?.trashed ?? 0),
     untagged: Number(row?.untagged ?? 0),
+    inbox: Number(row?.inbox ?? 0),
     addedLast7Days: Number(row?.recent ?? 0),
     // CS-P4-2 (C5-4): category coverage = categorized / bookmarks. The
     // complement is derived here (not in SQL) so the two always add up.

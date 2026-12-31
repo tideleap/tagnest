@@ -37,6 +37,7 @@ import {
 } from '@/hooks/queries';
 import { api, qs } from '@/lib/api';
 import { cx } from '@/lib/cx';
+import { PAGE_META } from '@/lib/pageMeta';
 import { toast } from '@/components/ui/Toast';
 import { isImeComposing } from '@/lib/ime';
 
@@ -60,7 +61,13 @@ export function TabGroupsPage() {
       {/* Decision D2: the page's one and only <h1> comes from PageHeader and is
           the first heading in the DOM. The two section headings below (the
           group-list `nav-section` and the detail title) are both <h2>. */}
-      <PageHeader title="标签分组" />
+      <PageHeader
+        icon={<FolderOpen size={14} aria-hidden />}
+        eyebrow={PAGE_META.tabGroups.section}
+        index={PAGE_META.tabGroups.index}
+        title={PAGE_META.tabGroups.label}
+        description="从浏览器导入的标签页分组——把一次调研打开的窗口收成一个可复用的清单。"
+      />
 
       {/* flex-1 (not h-full) so the grid takes the space LEFT OVER after
           PageHeader + gap; h-full would resolve to the parent's full height and

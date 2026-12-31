@@ -1,13 +1,23 @@
-import { NavLink } from 'react-router-dom';
-import { Inbox, Layers, Plus, Star, Tag as TagIcon } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Layers, LayoutDashboard, Plus, Sparkles, Tag as TagIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cx } from '@/lib/cx';
 import { useOverlay } from '@/stores/ui';
 
-const TABS: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/library/inbox', label: '收件箱', icon: Inbox },
-  { to: '/library/all', label: '全部', icon: Layers },
-  { to: '/library/favorites', label: '收藏', icon: Star },
+/**
+ * The four destinations a phone user reaches for daily: home (the task
+ * queue), the library, AI organise, and tags. The old bar spent two of its
+ * four slots on 收件箱 + 收藏 — both are one tap away from the library page's
+ * scope switcher and the home queue — while AI 整理, the core value of the
+ * product, had no mobile entry point at all.
+ *
+ * `matchPrefix` keeps a tab lit for its whole section (e.g. 书签 stays active
+ * on `/library/inbox`), which plain NavLink path matching would not do.
+ */
+const TABS: { to: string; label: string; icon: LucideIcon; matchPrefix?: string }[] = [
+  { to: '/dashboard', label: '概览', icon: LayoutDashboard },
+  { to: '/library/all', label: '书签', icon: Layers, matchPrefix: '/library/' },
+  { to: '/organize', label: '整理', icon: Sparkles, matchPrefix: '/organize' },
   { to: '/tags', label: '标签', icon: TagIcon },
 ];
 
@@ -59,24 +69,30 @@ export function MobileTabBar() {
   );
 }
 
-function TabLink({ to, label, icon: Icon }: { to: string; label: string; icon: LucideIcon }) {
+function TabLink({
+  to,
+  label,
+  icon: Icon,
+  matchPrefix,
+}: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  matchPrefix?: string;
+}) {
+  const { pathname } = useLocation();
+  const active = pathname === to || (matchPrefix ? pathname.startsWith(matchPrefix) : false);
   return (
-    <NavLink
+    <Link
       to={to}
-      end={to === '/tags'}
-      className={({ isActive }) =>
-        cx(
-          'flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors',
-          isActive ? 'text-brand-ink' : 'text-ink-muted',
-        )
-      }
-    >
-      {({ isActive }) => (
-        <>
-          <Icon size={19} strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
-          <span>{label}</span>
-        </>
+      aria-current={active ? 'page' : undefined}
+      className={cx(
+        'flex flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors',
+        active ? 'text-brand-ink' : 'text-ink-muted',
       )}
-    </NavLink>
+    >
+      <Icon size={19} strokeWidth={active ? 2.3 : 1.9} aria-hidden />
+      <span>{label}</span>
+    </Link>
   );
 }

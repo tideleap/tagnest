@@ -30,6 +30,7 @@ import { buildTagTree, subtreeIds, type TreeNode } from '@/components/tags/build
 import { cx } from '@/lib/cx';
 import { IconButton, Skeleton } from '@/components/ui';
 import { isNavGroupCollapsed, useOverlay, useView } from '@/stores/ui';
+import { PAGE_META } from '@/lib/pageMeta';
 import { useStats, useTags } from '@/hooks/queries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useVault } from '@/stores/vault';
@@ -58,13 +59,18 @@ interface NavItem {
 }
 
 /** Standalone home link, always pinned above the groups. */
-const OVERVIEW: NavItem = { to: '/dashboard', label: '概览', icon: LayoutDashboard };
+const OVERVIEW: NavItem = { to: '/dashboard', label: PAGE_META.dashboard.label, icon: LayoutDashboard };
 
 /**
  * Semantic grouping of the 16 functional destinations (IA redesign).
  * Each group is collapsible; open/closed state persists in `tagnest.view`.
  * The dynamic tag tree renders as its own group (`tags`) between Library and
  * Organize, since tags are how you browse the library.
+ *
+ * Labels come from `PAGE_META` so the rail, the document title and the page
+ * header eyebrow can never drift apart. Group titles are Chinese-only — the
+ * old bilingual `书签库 / Library` doubled the rail's visual noise without
+ * adding a wayfinding cue.
  */
 interface NavGroupDef {
   id: string;
@@ -75,41 +81,41 @@ interface NavGroupDef {
 const NAV_GROUPS: NavGroupDef[] = [
   {
     id: 'library',
-    title: '书签库 / Library',
+    title: '书签库',
     items: [
-      { to: '/library/all', label: '全部书签', icon: Layers, countKey: 'bookmarks' },
-      { to: '/library/inbox', label: '收件箱', icon: Inbox, countKey: 'inbox' },
-      { to: '/library/favorites', label: '收藏', icon: Star, countKey: 'favorites' },
-      { to: '/library/archive', label: '归档', icon: Archive, countKey: 'archived' },
-      { to: '/library/trash', label: '回收站', icon: Trash2, countKey: 'trashed' },
+      { to: '/library/all', label: PAGE_META.libraryAll.label, icon: Layers, countKey: 'bookmarks' },
+      { to: '/library/inbox', label: PAGE_META.libraryInbox.label, icon: Inbox, countKey: 'inbox' },
+      { to: '/library/favorites', label: PAGE_META.libraryFavorites.label, icon: Star, countKey: 'favorites' },
+      { to: '/library/archive', label: PAGE_META.libraryArchive.label, icon: Archive, countKey: 'archived' },
+      { to: '/library/trash', label: PAGE_META.libraryTrash.label, icon: Trash2, countKey: 'trashed' },
     ],
   },
   {
     id: 'organize',
-    title: '整理 / Organize',
+    title: '整理',
     items: [
-      { to: '/organize', label: 'AI 整理', icon: Sparkles },
-      { to: '/tags', label: '标签', icon: TagIcon },
-      { to: '/collections', label: '集合', icon: Folder },
-      { to: '/tab-groups', label: '标签页组', icon: FolderOpen },
+      { to: '/organize', label: PAGE_META.organize.label, icon: Sparkles },
+      { to: '/tags', label: PAGE_META.tags.label, icon: TagIcon },
+      { to: '/collections', label: PAGE_META.collections.label, icon: Folder },
+      { to: '/tab-groups', label: PAGE_META.tabGroups.label, icon: FolderOpen },
     ],
   },
   {
     id: 'insights',
-    title: '洞察 / Insights',
+    title: '洞察',
     items: [
-      { to: '/timeline', label: '时间线', icon: CalendarClock },
-      { to: '/report', label: '报告', icon: BarChart3 },
-      { to: '/feeds', label: 'RSS 订阅', icon: Rss },
+      { to: '/timeline', label: PAGE_META.timeline.label, icon: CalendarClock },
+      { to: '/report', label: PAGE_META.report.label, icon: BarChart3 },
+      { to: '/feeds', label: PAGE_META.feeds.label, icon: Rss },
     ],
   },
   {
     id: 'system',
-    title: '系统 / System',
+    title: '系统',
     items: [
-      { to: '/import', label: '导入导出', icon: Download },
-      { to: '/private', label: '私密保险库', icon: Lock, vaultState: true },
-      { to: '/settings', label: '设置', icon: Settings },
+      { to: '/import', label: PAGE_META.import.label, icon: Download },
+      { to: '/private', label: PAGE_META.private.label, icon: Lock, vaultState: true },
+      { to: '/settings', label: PAGE_META.settings.label, icon: Settings },
     ],
   },
 ];
@@ -238,7 +244,9 @@ function SidebarContent({
   }, [bootstrapVault]);
 
   const counts: Record<string, number | undefined> = {
-    inbox: stats?.untagged,
+    // `inbox` is the exact inbox-scope count (live, unarchived, untagged);
+    // `untagged` is only a fallback for older cached stats payloads.
+    inbox: stats?.inbox ?? stats?.untagged,
     bookmarks: stats?.bookmarks,
     favorites: stats?.favorites,
     archived: stats?.archived,
@@ -314,7 +322,7 @@ function SidebarContent({
   const tagsGroup = (
     <CollapsibleGroup
       id="tags"
-      title="标签分组 / Tags"
+      title="按标签浏览"
       count={tagCount}
       collapsed={tagsCollapsed}
       onToggle={() => toggleNavGroup('tags')}

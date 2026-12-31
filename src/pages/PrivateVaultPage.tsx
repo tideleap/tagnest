@@ -46,6 +46,7 @@ import { toast } from '@/components/ui/Toast';
 import { usePrivateTags, useSetTagPrivate } from '@/hooks/queries';
 import { CategoryPrivateBookmarkEditor } from '@/components/vault/CategoryPrivateBookmarkEditor';
 import { displayHost, relativeTime } from '@/lib/url';
+import { PAGE_META } from '@/lib/pageMeta';
 
 function blankData(): VaultBookmarkData {
   return {
@@ -716,9 +717,9 @@ export function PrivateVaultPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        eyebrow="私密空间"
+        eyebrow={PAGE_META.private.section}
         icon={<Lock size={13} />}
-        index="14 / 16"
+        index={PAGE_META.private.index}
         title="私密保险库"
         description={
           status === 'unlocked'

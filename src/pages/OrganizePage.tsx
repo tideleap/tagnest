@@ -3,7 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, Download, FolderTree, ListChecks, PenLine, Settings2, Sparkles, Tags, Wrench } from 'lucide-react';
 import type { AiJobTarget } from '@shared/types';
 import { Button, PageHeader, SegmentedControl } from '@/components/ui';
-import { cx } from '@/lib/cx';import { RunPanel } from '@/components/organize/RunPanel';
+import { cx } from '@/lib/cx';
+import { PAGE_META } from '@/lib/pageMeta';
+import { RunPanel } from '@/components/organize/RunPanel';
 import { CategoryExportPanel } from '@/components/organize/CategoryExportPanel';
 import { AiMetricsPanel } from '@/components/organize/AiMetricsPanel';
 import { EvaluationPanel } from '@/components/organize/EvaluationPanel';
@@ -136,8 +138,8 @@ export function OrganizePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         icon={<Sparkles size={14} aria-hidden />}
-        eyebrow="AI 引擎"
-        index="06 / 16"
+        eyebrow={PAGE_META.organize.section}
+        index={PAGE_META.organize.index}
         title="AI 整理"
         description={TRACK_DESCRIPTION[mode]}
       >

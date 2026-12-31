@@ -17,6 +17,7 @@ import { useImportCommit, useImportPreview, useStats } from '@/hooks/queries';
 import { displayHost } from '@/lib/url';
 import { downloadBlob } from '@/lib/api';
 import { cx } from '@/lib/cx';
+import { PAGE_META } from '@/lib/pageMeta';
 
 const ACCEPTED = '.html,.htm,.json,.csv';
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -66,8 +67,8 @@ export function ImportPage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <PageHeader
         icon={<Download size={14} aria-hidden />}
-        eyebrow="数据进出"
-        index="12 / 16"
+        eyebrow={PAGE_META.import.section}
+        index={PAGE_META.import.index}
         title="导入与导出"
         description="支持浏览器书签（HTML）、TagNest 备份（JSON，含快照引用）和表格（CSV）。"
       />

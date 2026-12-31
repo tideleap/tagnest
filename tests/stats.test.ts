@@ -133,3 +133,34 @@ describe('GET /api/stats — category coverage (CS-P4-2)', () => {
     expect(stats.uncategorized).toBe(0);
   });
 });
+
+describe('GET /api/stats — inbox scope parity (IA redesign)', () => {
+  it('counts inbox as live, unarchived and untagged — matching the inbox scope', async () => {
+    const env = makeEnv();
+    const db = env.DB as MockDb;
+    seedBookmark(db, 'untagged-live');
+    seedBookmark(db, 'untagged-archived', USER, { is_archived: 1 });
+    seedBookmark(db, 'tagged-live');
+    seedBookmark(db, 'tagged-archived', USER, { is_archived: 1 });
+    db.tags.push({ id: 't1', user_id: USER, name: '设计', is_private: 0 });
+    db.bookmark_tags.push({ bookmark_id: 'tagged-live', tag_id: 't1', source: 'manual' });
+    db.bookmark_tags.push({ bookmark_id: 'tagged-archived', tag_id: 't1', source: 'manual' });
+
+    const stats = await getStats(env);
+    // untagged still counts every live untagged bookmark (archived included)…
+    expect(stats.untagged).toBe(2);
+    // …while inbox mirrors the inbox scope exactly (archived excluded).
+    expect(stats.inbox).toBe(1);
+    expect(stats.archived).toBe(2);
+  });
+
+  it('never counts trashed bookmarks as inbox', async () => {
+    const env = makeEnv();
+    const db = env.DB as MockDb;
+    seedBookmark(db, 'live');
+    seedBookmark(db, 'trashed', USER, { deleted_at: new Date().toISOString() });
+
+    const stats = await getStats(env);
+    expect(stats.inbox).toBe(1);
+  });
+});

@@ -23,6 +23,7 @@ import {
   useUnsubscribeFeed,
 } from '@/hooks/queries/feeds';
 import { isImeComposing } from '@/lib/ime';
+import { PAGE_META } from '@/lib/pageMeta';
 
 const CADENCE_OPTIONS: SelectOption[] = [
   { value: 'off', label: '仅手动' },
@@ -89,8 +90,8 @@ export function FeedsPage() {
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <PageHeader
         icon={<Rss size={14} aria-hidden />}
-        eyebrow="自动收集"
-        index="13 / 16"
+        eyebrow={PAGE_META.feeds.section}
+        index={PAGE_META.feeds.index}
         title="RSS 订阅"
         description="订阅喜欢的站点，新文章会自动存为书签并按标签归类。"
       />

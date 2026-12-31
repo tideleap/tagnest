@@ -3,6 +3,7 @@ import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { TopBar } from './TopBar';
+import { useOverlay } from '@/stores/ui';
 
 function LocationProbe() {
   const loc = useLocation();
@@ -20,7 +21,10 @@ function renderAt(path: string) {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useOverlay.getState().closeAll();
+});
 
 describe('TopBar global search', () => {
   it('jumps to the library with ?q= when searching from another page', async () => {
@@ -45,5 +49,14 @@ describe('TopBar global search', () => {
       () => expect(screen.getByTestId('location')).toHaveTextContent('/library/inbox?q=design'),
       { timeout: 2000 },
     );
+  });
+});
+
+describe('TopBar — command palette discoverability', () => {
+  it('exposes a visible trigger for the command palette', async () => {
+    const user = userEvent.setup();
+    renderAt('/dashboard');
+    await user.click(screen.getByRole('button', { name: '打开命令面板' }));
+    expect(useOverlay.getState().commandOpen).toBe(true);
   });
 });

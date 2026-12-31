@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
   if (p === '/api/stats') {
     return json(res, 200, {
       bookmarks: 12, tags: 5, favorites: 3, archived: 2, trashed: 1,
-      untagged: 4, addedLast7Days: 6, categorized: 8, uncategorized: 4,
+      untagged: 4, inbox: 3, addedLast7Days: 6, categorized: 8, uncategorized: 4,
     });
   }
 

@@ -7,7 +7,7 @@ import type { Env } from './env';
  * distinguishable. Because it is committed ON TOP of the change under test, a
  * live marker proves that change (and everything before it) is live.
  */
-export const BUILD_VERSION = '2026-12-31-ai-other-fix';
+export const BUILD_VERSION = '2026-12-31-ui-ia-redesign';
 
 export interface HealthReport {
   status: 'ok' | 'degraded';

@@ -619,6 +619,9 @@ export class MockDb {
           untagged: notDeleted.filter(
             (b) => !this.bookmark_tags.some((bt) => bt.bookmark_id === b.id),
           ).length,
+          inbox: notDeleted.filter(
+            (b) => b.is_archived !== 1 && !this.bookmark_tags.some((bt) => bt.bookmark_id === b.id),
+          ).length,
           categorized: notDeleted.filter((b) =>
             this.bookmark_primary_category.some((bpc) => bpc.bookmark_id === b.id),
           ).length,

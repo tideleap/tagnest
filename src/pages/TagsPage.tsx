@@ -33,6 +33,7 @@ import {
 import { Reveal } from '@/components/atelier';
 import { useBulkDeleteTags, useCreateTag, useDeleteTag, useMergeTags, useSetTagPrivate, useTags, useUpdateTag } from '@/hooks/queries';
 import { cx } from '@/lib/cx';
+import { PAGE_META } from '@/lib/pageMeta';
 import {
   buildTagTree,
   candidateParents,
@@ -96,8 +97,8 @@ export function TagsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         icon={<TagIcon size={14} aria-hidden />}
-        eyebrow="整理分类"
-        index="07 / 16"
+        eyebrow={PAGE_META.tags.section}
+        index={PAGE_META.tags.index}
         title="标签"
         description="按分组管理你的标签词汇表——把书签收进一致的层级，合并、重命名或清理从不使用的标签。"
       >

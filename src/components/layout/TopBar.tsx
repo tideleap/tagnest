@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { LogOut, Menu as MenuIcon, Moon, Plus, Search, Settings, Sun, X } from 'lucide-react';
+import { Command, LogOut, Menu as MenuIcon, Moon, Plus, Search, Settings, Sun, X } from 'lucide-react';
 import { Avatar, Button, ConfirmDialog, IconButton, Kbd, Menu } from '@/components/ui';
 import { Magnetic } from '@/components/atelier';
 import { useAuth } from '@/stores/auth';
@@ -18,6 +18,7 @@ export function TopBar() {
   const setThemeMode = useTheme((s) => s.setMode);
   const setMobileNavOpen = useOverlay((s) => s.setMobileNavOpen);
   const setQuickAddOpen = useOverlay((s) => s.setQuickAddOpen);
+  const setCommandOpen = useOverlay((s) => s.setCommandOpen);
 
   const urlQuery = params.get('q') ?? '';
   const [draft, setDraft] = useState(urlQuery);
@@ -83,7 +84,8 @@ export function TopBar() {
                 setDraft('');
               }
             }}
-            placeholder="搜索书签 · 多词=AND，tag:，domain:"
+            placeholder="搜索书签、标签或网址"
+            title="多词用空格分隔（同时满足）；支持 tag:标签 与 domain:域名"
             aria-label="搜索书签"
           />
           {draft ? (
@@ -106,6 +108,18 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {/* The command palette was keyboard-only (⌘/Ctrl+K); a visible trigger
+            makes it discoverable for pointer users too. */}
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          aria-label="打开命令面板"
+          title="命令面板（Ctrl / ⌘ + K）"
+          className="chrome-btn focus-ring-round hidden sm:inline-flex"
+        >
+          <Command size={16} />
+        </button>
+
         <Magnetic strength={0.4} className="hidden sm:inline-flex">
           <Button
             variant="primary"
