@@ -226,6 +226,57 @@ const encoder = new TextEncoder();
  * Collections are small and bounded (≤500), so they are loaded up front and
  * appended after the bookmark array closes.
  */
+/**
+ * Builds a backpressure-aware stream over `pageRows`.
+ *
+ * Each `pull()` writes the envelope (first call) or at most one page, then
+ * returns. The earlier implementation ran the whole `for await` loop inside a
+ * single `pull()`, which enqueued the entire library regardless of how fast
+ * the consumer read — memory still grew with the library size. Letting the
+ * stream pull page by page keeps the buffer bounded to one page.
+ */
+function pagedStream(opts: {
+  ctx: ExportCtx;
+  head: () => string;
+  renderPage: (rows: ExportRow[]) => string;
+  tail: () => string;
+}): ReadableStream<Uint8Array> {
+  let headSent = false;
+  let iter: AsyncGenerator<ExportRow[]> | null = null;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        if (!headSent) {
+          headSent = true;
+          const head = opts.head();
+          if (head) controller.enqueue(encoder.encode(head));
+        }
+        if (!iter) iter = pageRows(opts.ctx);
+        const { value, done } = await iter.next();
+        if (done) {
+          const tail = opts.tail();
+          if (tail) controller.enqueue(encoder.encode(tail));
+          controller.close();
+          return;
+        }
+        if (value && value.length > 0) {
+          const chunk = opts.renderPage(value);
+          if (chunk) controller.enqueue(encoder.encode(chunk));
+        }
+      } catch (e) {
+        controller.error(e);
+      }
+    },
+    async cancel() {
+      try {
+        await iter?.return(undefined);
+      } catch {
+        /* caller disconnected; nothing else to release */
+      }
+    },
+  });
+}
+
 export async function renderJsonStream(
   ctx: ExportCtx,
   opts: ExportRenderOpts,
@@ -234,46 +285,37 @@ export async function renderJsonStream(
   const pretty = opts.pretty;
   const collections = await loadCollections(ctx);
   const collectionsJson = JSON.stringify(collections);
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      let first = true;
-      controller.enqueue(
-        encoder.encode(
-          `{"application":"TagNest","version":1,"exportedAt":"${exportedAt}","bookmarks":[`,
-        ),
-      );
-      try {
-        for await (const rows of pageRows(ctx)) {
-          for (const row of rows) {
-            if (!first) controller.enqueue(encoder.encode(pretty ? ',\n' : ','));
-            first = false;
-            // Pretty: indent each object 2 spaces so it aligns under "bookmarks":
-            controller.enqueue(
-              encoder.encode(pretty ? `  ${JSON.stringify(bookmarkJson(row, opts), null, 2)}` : JSON.stringify(bookmarkJson(row, opts))),
-            );
-          }
-        }
-      } finally {
-        controller.enqueue(
-          encoder.encode(pretty ? `\n],"collections":${collectionsJson}}` : `],"collections":${collectionsJson}}`),
-        );
-        controller.close();
-      }
-    },
-    cancel() {
-      // Caller disconnected mid-download; nothing to clean up server-side.
-    },
+  let first = true;
+  return pagedStream({
+    ctx,
+    head: () => `{"application":"TagNest","version":1,"exportedAt":"${exportedAt}","bookmarks":[`,
+    renderPage: (rows) =>
+      rows
+        .map((row) => {
+          const sep = first ? '' : pretty ? ',\n' : ',';
+          first = false;
+          // Pretty: indent each object 2 spaces so it aligns under "bookmarks":
+          return (
+            sep +
+            (pretty
+              ? `  ${JSON.stringify(bookmarkJson(row, opts), null, 2)}`
+              : JSON.stringify(bookmarkJson(row, opts)))
+          );
+        })
+        .join(''),
+    tail: () => (pretty ? `\n],"collections":${collectionsJson}}` : `],"collections":${collectionsJson}}`),
   });
 }
 
 async function renderCsvStream(ctx: ExportCtx): Promise<ReadableStream<Uint8Array>> {
   const header = ['url', 'title', 'description', 'note', 'tags', 'favorite', 'archived', 'created_at'];
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      // BOM so Excel opens UTF-8 Chinese without mojibake.
-      controller.enqueue(encoder.encode(`\ufeff${header.join(',')}\r\n`));
-      for await (const rows of pageRows(ctx)) {
-        for (const r of rows) {
+  return pagedStream({
+    ctx,
+    // BOM so Excel opens UTF-8 Chinese without mojibake.
+    head: () => `\ufeff${header.join(',')}\r\n`,
+    renderPage: (rows) =>
+      rows
+        .map((r) => {
           const line = [
             r.url,
             r.title,
@@ -286,12 +328,10 @@ async function renderCsvStream(ctx: ExportCtx): Promise<ReadableStream<Uint8Arra
           ]
             .map(csvCell)
             .join(',');
-          controller.enqueue(encoder.encode(`${line}\r\n`));
-        }
-      }
-      controller.close();
-    },
-    cancel() {},
+          return `${line}\r\n`;
+        })
+        .join(''),
+    tail: () => '',
   });
 }
 
@@ -308,28 +348,24 @@ async function renderHtmlStream(ctx: ExportCtx): Promise<ReadableStream<Uint8Arr
   const tail = `    </DL><p>
 </DL><p>
 `;
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      controller.enqueue(encoder.encode(head));
-      for await (const rows of pageRows(ctx)) {
-        for (const r of rows) {
+  return pagedStream({
+    ctx,
+    head: () => head,
+    renderPage: (rows) =>
+      rows
+        .map((r) => {
           const seconds = Math.floor(new Date(r.created_at).getTime() / 1000) || 0;
           const tags = tagsOf(r);
-          controller.enqueue(
-            encoder.encode(
-              `    <DT><A HREF="${esc(r.url)}" ADD_DATE="${seconds}"` +
-                (tags.length > 0 ? ` TAGS="${esc(tags.join(','))}"` : '') +
-                `>${esc(r.title || r.url)}</A>` +
-                (r.description ? `\n    <DD>${esc(r.description)}` : '') +
-                `\n`,
-            ),
+          return (
+            `    <DT><A HREF="${esc(r.url)}" ADD_DATE="${seconds}"` +
+            (tags.length > 0 ? ` TAGS="${esc(tags.join(','))}"` : '') +
+            `>${esc(r.title || r.url)}</A>` +
+            (r.description ? `\n    <DD>${esc(r.description)}` : '') +
+            `\n`
           );
-        }
-      }
-      controller.enqueue(encoder.encode(tail));
-      controller.close();
-    },
-    cancel() {},
+        })
+        .join(''),
+    tail: () => tail,
   });
 }
 

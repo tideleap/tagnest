@@ -148,6 +148,47 @@ describe('refresh (POST /api/feeds/:id/refresh)', () => {
       status: 404,
     });
   });
+
+  it('refuses a redirect to an internal / reserved host without following it', async () => {
+    const created = await subscribeFeed(jsonCtx(env, USER, 'POST', { url: 'https://blog.example.com/feed.xml' }));
+    const id = (await created.json()).id;
+    const spy = vi.fn(async () => new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/admin' } }));
+    vi.stubGlobal('fetch', spy);
+
+    await expect(refreshFeed(jsonCtx(env, USER, 'POST', undefined, { id }))).rejects.toMatchObject({
+      status: 502,
+      code: 'feed_fetch_failed',
+    });
+    // The redirect target was rejected before any second request was issued.
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(db.feeds.find((f) => f.id === id)!.last_status).toBe('feed_fetch_failed');
+  });
+
+  it('caps redirect chains at 5 hops', async () => {
+    const created = await subscribeFeed(jsonCtx(env, USER, 'POST', { url: 'https://blog.example.com/feed.xml' }));
+    const id = (await created.json()).id;
+    const spy = vi.fn(async () => new Response(null, { status: 301, headers: { location: 'https://loop.example.com/next' } }));
+    vi.stubGlobal('fetch', spy);
+
+    await expect(refreshFeed(jsonCtx(env, USER, 'POST', undefined, { id }))).rejects.toMatchObject({
+      status: 502,
+      code: 'feed_fetch_failed',
+    });
+    expect(spy).toHaveBeenCalledTimes(6);
+  });
+
+  it('rejects an oversized feed body with feed_too_large', async () => {
+    const created = await subscribeFeed(jsonCtx(env, USER, 'POST', { url: 'https://blog.example.com/feed.xml' }));
+    const id = (await created.json()).id;
+    const huge = 'x'.repeat(5 * 1024 * 1024 + 1024);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(huge, { status: 200 })));
+
+    await expect(refreshFeed(jsonCtx(env, USER, 'POST', undefined, { id }))).rejects.toMatchObject({
+      status: 502,
+      code: 'feed_too_large',
+    });
+    expect(db.feeds.find((f) => f.id === id)!.last_status).toBe('feed_too_large');
+  });
 });
 
 describe('refresh-all (POST /api/feeds/refresh-all)', () => {

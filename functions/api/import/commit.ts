@@ -1,6 +1,7 @@
 import type { Env, RequestData } from '../../_lib/env';
 import { requireUserId } from '../../_lib/auth';
-import { badRequest, notFound, readJson } from '../../_lib/http';
+import { badRequest, conflict, notFound, readJson } from '../../_lib/http';
+import { createLogger } from '../../_lib/logger';
 import { newId, nowIso } from '../../_lib/ids';
 import { ensureTags, queryInChunks } from '../../_lib/db';
 import type { ParsedItem } from '../../_lib/import-parsers';
@@ -24,6 +25,7 @@ const BATCH_STATEMENT_LIMIT = 100;
 
 export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx) => {
   const userId = requireUserId(ctx);
+  const log = createLogger(ctx.env);
   const body = await readJson<{
     token?: string;
     foldersAsTags?: boolean;
@@ -47,6 +49,20 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
     items = JSON.parse(staged.payload) as ParsedItem[];
   } catch {
     throw badRequest('导入数据已损坏，请重新上传');
+  }
+
+  // Atomically consume the staging row before any write starts. A retried or
+  // double-clicked commit therefore cannot replay the whole file: the data
+  // itself is protected by INSERT OR IGNORE, but a replay would still inflate
+  // the imported/skipped counters and re-run every batch for nothing. The
+  // loser of the race gets a clear 409 instead of a duplicate stream.
+  const claimed = await ctx.env.DB.prepare(
+    `DELETE FROM import_staging WHERE token = ? AND user_id = ?`,
+  )
+    .bind(token, userId)
+    .run();
+  if (Number((claimed as { meta?: { changes?: number } }).meta?.changes ?? 0) === 0) {
+    throw conflict('导入会话已处理或已过期，请重新上传文件');
   }
 
   const foldersAsTags = body.foldersAsTags !== false;
@@ -179,29 +195,38 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
             ],
             isNew: true,
           });
-
-          imported += 1;
         }
 
         const statements = rows.flatMap((r) => r.statements);
         if (statements.length > 0) {
           try {
             await runBatched(ctx.env.DB, statements);
+            // Only count rows whose statements actually committed; the old
+            // code incremented `imported` at plan time, so a failed batch (or
+            // a replay) reported rows that were never written.
+            imported += rows.reduce((n, r) => n + (r.isNew ? 1 : 0), 0);
           } catch (e) {
             // A batch can still be rejected by something outside our control —
             // most plausibly a URL saved from the extension while the import
             // was running. Replaying row by row bounds the damage to the one
             // row that is actually bad instead of the surrounding 49.
-            console.error('[tagnest] import batch failed, retrying row by row', e);
+            log.error('import.batch_failed', {
+              userId,
+              error: e instanceof Error ? e.message : String(e),
+            });
             for (const row of rows) {
               try {
                 await runBatched(ctx.env.DB, row.statements);
+                if (row.isNew) imported += 1;
               } catch (rowError) {
-                console.error('[tagnest] import row failed', rowError);
-                if (row.isNew) {
-                  failed += 1;
-                  imported -= 1;
-                }
+                log.error('import.row_failed', {
+                  userId,
+                  error: rowError instanceof Error ? rowError.message : String(rowError),
+                });
+                failed += 1;
+                // A merge row was pre-counted as skipped before its tag links
+                // were attempted; when those fail it is a failure, not a skip.
+                if (!row.isNew) skipped = Math.max(0, skipped - 1);
               }
             }
           }
@@ -210,8 +235,6 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
         const done = Math.min(i + chunk.length, total);
         controller.enqueue(encoder.encode(progress(done, skipped, failed)));
       }
-
-      await ctx.env.DB.prepare(`DELETE FROM import_staging WHERE token = ?`).bind(token).run();
 
       const result = {
         type: 'result',

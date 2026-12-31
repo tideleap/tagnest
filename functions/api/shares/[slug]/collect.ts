@@ -6,6 +6,7 @@ import { nowIso, newId } from '../../../_lib/ids';
 import { canonicalUrl, urlKey, faviconFor, titleFallback } from '../../../_lib/urlkey';
 import { ensureTags, setBookmarkTags } from '../../../_lib/db';
 import { mapShare, renderShare, MAX_PUBLIC_ITEMS } from '../../../_lib/shares';
+import { assertNotThrottled, clearFailures, recordFailure } from '../../../_lib/throttle';
 
 /**
  * H2 / C3 — "收藏即收集".
@@ -47,8 +48,16 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
     if (!presented) {
       throw new ApiException(401, 'share_password_required', '这个分享页需要访问密码');
     }
+    // Same brake as the public page: collect is a second door to the same
+    // password check and must not become the unthrottled way around it.
+    const shareBucket = `share:${slug}`;
+    await assertNotThrottled(ctx.env, ctx.request, shareBucket);
     const ok = await verifyPassword(presented, String(row.password_hash));
-    if (!ok) throw new ApiException(403, 'share_password_invalid', '访问密码不正确');
+    if (!ok) {
+      await recordFailure(ctx.env, ctx.request, shareBucket);
+      throw new ApiException(403, 'share_password_invalid', '访问密码不正确');
+    }
+    await clearFailures(ctx.env, shareBucket);
   }
 
   const payload = await renderShare(ctx.env, share, row.user_id as string);

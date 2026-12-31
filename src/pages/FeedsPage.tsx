@@ -7,6 +7,7 @@ import {
   EmptyState,
   Input,
   PageHeader,
+  QueryErrorState,
   Select,
   Spinner,
 } from '@/components/ui';
@@ -51,7 +52,7 @@ function formatWhen(iso: string | null): string {
 }
 
 export function FeedsPage() {
-  const { data: feedsData, isLoading } = useFeeds();
+  const { data: feedsData, isLoading, isError, refetch } = useFeeds();
   // Wire contract: the endpoint returns an array. A degraded response (bare
   // `{}` from a fallback handler) used to crash the page on `feeds.map` —
   // coerce anything non-array to empty so the page degrades to its empty state.
@@ -153,6 +154,8 @@ export function FeedsPage() {
             <Spinner size={16} label="正在加载订阅" />
             <span className="text-xs">正在加载订阅…</span>
           </div>
+        ) : isError ? (
+          <QueryErrorState message="订阅列表没有加载出来。" onRetry={() => void refetch()} />
         ) : !feeds || feeds.length === 0 ? (
           <EmptyState
             icon={<Rss size={20} />}

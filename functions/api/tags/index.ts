@@ -10,12 +10,21 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
 
   // LEFT JOIN keeps zero-use tags in the list; the tags page needs them in
   // order to offer cleanup of unused entries.
+  // The count must match what the tag's bookmark list actually shows: a
+  // bookmark hidden by a private tag is excluded from that list by
+  // PRIVATE_BOOKMARK_CLAUSE, so it must not be counted here either.
   const rows = await ctx.env.DB.prepare(
     `SELECT t.id, t.name, t.color_index, t.parent_id, t.sort_order, t.is_private,
             t.status, t.created_at, COUNT(b.id) AS count
        FROM tags t
        LEFT JOIN bookmark_tags bt ON bt.tag_id = t.id
        LEFT JOIN bookmarks b ON b.id = bt.bookmark_id AND b.deleted_at IS NULL
+            AND b.is_private = 0
+            AND NOT EXISTS (
+              SELECT 1 FROM bookmark_tags bt_pv
+                JOIN tags t_pv ON t_pv.id = bt_pv.tag_id
+               WHERE bt_pv.bookmark_id = b.id AND t_pv.user_id = b.user_id AND t_pv.is_private = 1
+            )
       WHERE t.user_id = ?
       GROUP BY t.id
       ORDER BY t.sort_order, t.name COLLATE NOCASE`,

@@ -1,6 +1,7 @@
 import type { Env, RequestData } from '../../_lib/env';
 import { requireUserId } from '../../_lib/auth';
 import { badRequest, json, notFound, readJson } from '../../_lib/http';
+import { queryInChunks } from '../../_lib/db';
 import { newId, nowIso } from '../../_lib/ids';
 
 /**
@@ -68,24 +69,29 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   // Ownership check for every target up front; a batch touching someone
   // else's tag fails whole rather than half-executing.
   const targetIds = [...new Set(clusters.map((c) => c.targetId))];
-  const tph = targetIds.map(() => '?').join(',');
-  const targets = await ctx.env.DB.prepare(
-    `SELECT id, name FROM tags WHERE user_id = ? AND id IN (${tph})`,
-  )
-    .bind(userId, ...targetIds)
-    .all<{ id: string; name: string }>();
-  const targetById = new Map(targets.results.map((t) => [t.id, t.name]));
+  const targetRows = await queryInChunks<{ id: string; name: string }, { id: string; name: string }>(
+    ctx.env.DB,
+    targetIds,
+    [userId],
+    (ph) => `SELECT id, name FROM tags WHERE user_id = ? AND id IN (${ph})`,
+    (r) => r,
+  );
+  const targetById = new Map(targetRows.map((t) => [t.id, t.name]));
   if (targetById.size !== targetIds.length) throw notFound('目标标签不存在');
 
-  // Snapshot source names before the merge deletes them (audit trail).
+  // Snapshot source names before the merge deletes them (audit trail). The
+  // batch shape can carry up to 20 clusters × 50 sources, which is far past
+  // D1's 100 bound-parameter cap for a single IN(...) — chunk it like the
+  // other list queries.
   const allSourceIds = [...new Set(clusters.flatMap((c) => c.sourceIds))];
-  const sph = allSourceIds.map(() => '?').join(',');
-  const sources = await ctx.env.DB.prepare(
-    `SELECT id, name FROM tags WHERE user_id = ? AND id IN (${sph})`,
-  )
-    .bind(userId, ...allSourceIds)
-    .all<{ id: string; name: string }>();
-  const sourceNameById = new Map(sources.results.map((s) => [s.id, s.name]));
+  const sourceRows = await queryInChunks<{ id: string; name: string }, { id: string; name: string }>(
+    ctx.env.DB,
+    allSourceIds,
+    [userId],
+    (ph) => `SELECT id, name FROM tags WHERE user_id = ? AND id IN (${ph})`,
+    (r) => r,
+  );
+  const sourceNameById = new Map(sourceRows.map((s) => [s.id, s.name]));
 
   const statements = [];
   const logIds: string[] = [];

@@ -119,7 +119,7 @@ export async function resolveApiKey(
 ): Promise<ResolvedKey | null> {
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT id, user_id, scopes, expires_at FROM api_keys WHERE token_hash = ? LIMIT 1`,
+    `SELECT id, user_id, scopes, expires_at, last_used_at FROM api_keys WHERE token_hash = ? LIMIT 1`,
   )
     .bind(hash)
     .first<Record<string, unknown>>();
@@ -129,12 +129,20 @@ export async function resolveApiKey(
   const expiresAt = row.expires_at as string | null;
   if (expiresAt && expiresAt <= nowIso()) return null;
 
-  const touch = env.DB.prepare(`UPDATE api_keys SET last_used_at = ? WHERE id = ?`)
-    .bind(nowIso(), row.id as string)
-    .run();
+  // `last_used_at` is a UI hint, not an audit trail: writing it on every
+  // request would add a D1 write to the hot path of every extension call.
+  // Refresh it at most hourly (or on the first use) — still accurate enough
+  // to spot a forgotten key, at a fraction of the write load.
+  const lastUsed = (row.last_used_at as string | null) ?? null;
+  const staleBefore = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  if (!lastUsed || lastUsed < staleBefore) {
+    const touch = env.DB.prepare(`UPDATE api_keys SET last_used_at = ? WHERE id = ?`)
+      .bind(nowIso(), row.id as string)
+      .run();
 
-  if (waitUntil) waitUntil(touch.catch(() => undefined));
-  else await touch.catch(() => undefined);
+    if (waitUntil) waitUntil(touch.catch(() => undefined));
+    else await touch.catch(() => undefined);
+  }
 
   return {
     userId: row.user_id as string,

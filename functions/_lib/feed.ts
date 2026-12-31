@@ -43,6 +43,12 @@ export type FeedFetcher = (url: string, init?: RequestInit) => Promise<Response>
 
 const FEED_FETCH_TIMEOUT_MS = 10_000;
 
+/** Ceiling on a feed document — a hostile or broken feed must not OOM the worker. */
+const FEED_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Redirect hops followed manually so each target can be SSRF-checked. */
+const FEED_MAX_REDIRECTS = 5;
+
 const FEED_USER_AGENT = 'TagNest-Feed-Fetcher/1.0 (+https://tagnest.app)';
 
 /**
@@ -144,17 +150,72 @@ export function parseFeed(xml: string): ParsedFeed {
 
 /** Production fetcher with a hard timeout and a identifying User-Agent. */
 async function defaultFetcher(url: string): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FEED_FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: { 'user-agent': FEED_USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
-    });
-  } finally {
-    clearTimeout(timer);
+  let current = url;
+  for (let hop = 0; hop <= FEED_MAX_REDIRECTS; hop += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FEED_FETCH_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(current, {
+        signal: controller.signal,
+        redirect: 'manual',
+        headers: { 'user-agent': FEED_USER_AGENT, accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        throw new Error('订阅源重定向地址无法解析');
+      }
+      if (next.protocol !== 'http:' && next.protocol !== 'https:') {
+        throw new Error('订阅源重定向到了不支持的协议');
+      }
+      if (isBlockedHost(next.hostname)) {
+        throw new Error('订阅源重定向到了内网 / 保留地址');
+      }
+      current = next.toString();
+      continue;
+    }
+    return res;
   }
+  throw new Error('订阅源重定向次数过多');
+}
+
+/** Reads a response body as text with a hard byte ceiling. */
+async function readTextLimited(res: Response, maxBytes: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value && value.byteLength > 0) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          /* ignore */
+        }
+        throw new ApiException(502, 'feed_too_large', '订阅源内容过大，无法解析');
+      }
+      chunks.push(value);
+    }
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return new TextDecoder().decode(merged);
 }
 
 export interface RefreshFeedInput {
@@ -250,7 +311,13 @@ export async function refreshFeed(
     throw new ApiException(502, 'feed_fetch_failed', `订阅源返回 HTTP ${res.status}`);
   }
 
-  const xml = await res.text();
+  let xml: string;
+  try {
+    xml = await readTextLimited(res, FEED_MAX_BYTES);
+  } catch (e) {
+    await recordStatus(env, feed.id, userId, 'feed_too_large', nowIso());
+    throw e;
+  }
   const parsed = parseFeed(xml);
   const fetchedAt = nowIso();
 

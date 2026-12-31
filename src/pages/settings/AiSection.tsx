@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, PlugZap, Sparkles, XCircle } from 'lucide-react';
 import type { AiProvider } from '@shared/types';
-import { Button, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Button, Input, QueryErrorState, Select, Skeleton, Switch } from '@/components/ui';
 import { useAiSettings, useTestAiConnection, useUpdateAiSettings } from '@/hooks/queries';
 import { aiReadiness } from '@/lib/ai-readiness';
 import { Card } from './Card';
@@ -35,7 +35,7 @@ const MAX_TAGS_OPTIONS = [2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: 
  */
 export function AiSection() {
   const navigate = useNavigate();
-  const { data, isLoading } = useAiSettings();
+  const { data, isLoading, isError, refetch } = useAiSettings();
   const update = useUpdateAiSettings();
   const probe = useTestAiConnection();
 
@@ -45,6 +45,14 @@ export function AiSection() {
   const [model, setModel] = useState<string | null>(null);
   /** Models discovered by the last successful probe; null = nothing fetched yet. */
   const [discoveredModels, setDiscoveredModels] = useState<string[] | null>(null);
+
+  if (isError) {
+    return (
+      <Card title="AI 助手">
+        <QueryErrorState message="AI 设置没有加载出来。" onRetry={() => void refetch()} />
+      </Card>
+    );
+  }
 
   if (isLoading || !data) {
     return (

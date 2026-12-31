@@ -136,12 +136,41 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
 
       // --- upsert -------------------------------------------------------
       const up = raw as Extract<Change, { op: 'upsert' }>;
+      // Privacy gate: a bookmark that is vaulted (is_private = 1) or hidden by
+      // a private tag must never be touched by the sync path. A field write
+      // would leak plaintext into a vaulted row, and replacing its tag links
+      // would drop the private tag and expose the bookmark again. The lookup
+      // is unfiltered on purpose so we can tell "absent" apart from "hidden"
+      // and report the latter honestly instead of creating a duplicate row
+      // that the unique index would reject anyway.
       const existing = await ctx.env.DB.prepare(
-        `SELECT id, updated_at, deleted_at, is_favorite, is_archived
-           FROM bookmarks WHERE user_id = ? AND url_key = ? LIMIT 1`,
+        `SELECT b.id, b.updated_at, b.deleted_at, b.is_favorite, b.is_archived, b.is_private,
+                EXISTS (
+                  SELECT 1 FROM bookmark_tags bt_pv
+                    JOIN tags t_pv ON t_pv.id = bt_pv.tag_id
+                   WHERE bt_pv.bookmark_id = b.id AND t_pv.user_id = b.user_id AND t_pv.is_private = 1
+                ) AS hidden_by_tag
+           FROM bookmarks b WHERE b.user_id = ? AND b.url_key = ? LIMIT 1`,
       )
         .bind(userId, key)
-        .first<{ id: string; updated_at: string; deleted_at: string | null; is_favorite: number; is_archived: number }>();
+        .first<{
+          id: string;
+          updated_at: string;
+          deleted_at: string | null;
+          is_favorite: number;
+          is_archived: number;
+          is_private: number;
+          hidden_by_tag: number;
+        }>();
+
+      if (existing && (existing.is_private === 1 || existing.hidden_by_tag === 1)) {
+        errors.push({
+          index,
+          code: 'private_bookmark',
+          message: '该书签处于私密状态，已跳过同步',
+        });
+        continue;
+      }
 
       const title = (typeof up.title === 'string' && up.title.trim()) || titleFallback(url);
       const description = up.description ? String(up.description).slice(0, 2000) : null;
@@ -193,14 +222,11 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
               userId,
             )
             .run();
-        } else {
-          // Still bump updated_at so the next incremental pull reflects the touch.
-          await ctx.env.DB.prepare(
-            `UPDATE bookmarks SET updated_at = ? WHERE id = ? AND user_id = ?`,
-          )
-            .bind(ts, bookmarkId, userId)
-            .run();
         }
+        // Last-write-wins gate skipped the field write: leave updated_at
+        // untouched. Bumping it to "now" here would make every later change
+        // from the extension (which still carries its own older timestamp)
+        // compare as stale forever, turning LWW into "server always wins".
       }
 
       const tagNames = Array.isArray(up.tagNames) ? up.tagNames.slice(0, 30) : [];
@@ -231,9 +257,20 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
 };
 
 async function deleteByKey(env: Env, userId: string, key: string): Promise<void> {
+  // Same privacy boundary as the upsert path: a vaulted or private-tag row is
+  // left alone (the extension cannot see it, so a delete for its URL is a
+  // stale local action rather than an instruction to destroy hidden data).
   await env.DB.prepare(
     `UPDATE bookmarks SET deleted_at = ?, updated_at = ?
-       WHERE user_id = ? AND url_key = ? AND deleted_at IS NULL`,
+       WHERE user_id = ? AND url_key = ? AND deleted_at IS NULL
+         AND is_private = 0
+         AND NOT EXISTS (
+           SELECT 1 FROM bookmark_tags bt_pv
+             JOIN tags t_pv ON t_pv.id = bt_pv.tag_id
+            WHERE bt_pv.bookmark_id = bookmarks.id
+              AND t_pv.user_id = bookmarks.user_id
+              AND t_pv.is_private = 1
+         )`,
   )
     .bind(nowIso(), nowIso(), userId, key)
     .run();

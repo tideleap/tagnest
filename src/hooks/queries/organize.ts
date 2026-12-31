@@ -543,6 +543,12 @@ export function useOrganizeRun() {
         const abort = new AbortController();
         abortRef.current = abort;
         const passUncovered = new Set<string>();
+        // Set as soon as ANY partition reports the job reached finalizing/done.
+        // The finisher is whoever lands the last counter increment, but its
+        // HTTP response is not guaranteed to be the last one to arrive — relying
+        // on `lastJob` alone let a slower, earlier partition overwrite the
+        // finalizing snapshot with a stale `running` one, skipping /finalize.
+        let sawFinalizing = false;
 
         const runPartition = async (part: { from: number; to: number }): Promise<void> => {
           if (cancelled.current || abort.signal.aborted) return;
@@ -573,6 +579,9 @@ export function useOrganizeRun() {
           uncategorized += result.uncategorized ?? 0;
           adultQuarantined += result.adultQuarantined ?? 0;
           lastJob = result.job;
+          if (result.job.status === 'finalizing' || result.job.status === 'done') {
+            sawFinalizing = true;
+          }
           for (const id of result.uncoveredIds ?? []) passUncovered.add(id);
 
           // 致命（fatal）模型错误：服务端已把任务置 failed，整体中止。
@@ -631,7 +640,24 @@ export function useOrganizeRun() {
         // 一次再退出 —— 建议全部落库、finalize 幂等且不含模型调用（约 1 次 D1 批量
         // 写）。直接 break 会把任务永久留在 finalizing：stop() 的取消端点只处理
         // queued/running，finalizing 不在其列，任务历史会一直显示「整理中」。
-        const pendingFinalize = lastJob?.status === 'finalizing';
+        // Re-read the authoritative job state once all partitions have settled.
+        // The flag above catches the common case; this GET closes the window
+        // where the finisher's response was lost (client timeout) while the
+        // server had in fact already moved the job to finalizing.
+        let pendingFinalize = sawFinalizing || lastJob?.status === 'finalizing';
+        if (!pendingFinalize && !cancelled.current && !fatal) {
+          try {
+            const current = await api.get<{ job: AiJob }>(`/ai/jobs/${jobId}`, {
+              signal: abort.signal,
+            });
+            if (current.job.status === 'finalizing') {
+              pendingFinalize = true;
+              lastJob = current.job;
+            }
+          } catch {
+            /* status probe is best-effort; the server job stays resumable */
+          }
+        }
         if (cancelled.current && !pendingFinalize) break;
 
         // 方案A: 模型推理分片全部完成后，独立调用 /finalize 收尾（auto-apply + 三级归类

@@ -97,6 +97,8 @@ describe('PrivateVaultPage access gate', () => {
 
     await waitFor(() => expect(screen.getByText('解锁私密保险库')).toBeInTheDocument());
     expect(screen.queryByText(SECRET_TITLE)).not.toBeInTheDocument();
-    expect(queryClient.getQueryData([...keys.privateTags, ''])).toBeUndefined();
+    // The cache purge runs in an effect after the locked view paints; wait for
+    // it instead of assuming it landed in the same tick as the heading swap.
+    await waitFor(() => expect(queryClient.getQueryData([...keys.privateTags, ''])).toBeUndefined());
   });
 });

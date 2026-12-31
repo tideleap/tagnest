@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 110 条（其中 2 条为跨文档别名），独立需求 108 项：✅ done 103 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
+> 登记 111 条（其中 2 条为跨文档别名），独立需求 109 项：✅ done 104 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -234,6 +234,7 @@ npm run backlog:write   # 重新生成下方状态表
 | `UX-3` | 中文输入法合成保护：Enter/Esc 不误触发提交、添加标签或执行命令 | P2 | ✅ done | 5/5 | 全仓此前零处 isComposing 判断：中文拼音选字按 Enter 会提前把拼音当标签添加（TagPicker/BulkActionBar/QuickAddDialog）、在命令面板执行首项、在新建表单提前提交。新增 shared helper isImeComposing（isComposing || keyCode===229）并在 12 个输入 handler（13 处）首行短路，TopBar 的 Esc 清搜索同样受保护。 |
 | `UX-4` | 图书馆筛选切换：保留旧结果防闪屏、结果变化滚动复位、placeholder 期不翻页 | P2 | ✅ done | 3/3 | useBookmarks 加 placeholderData: keepPreviousData：换筛选/搜索词时不再每次闪骨架屏，旧结果保留到新结果到达（总数徽标处显示 Spinner 提示正在更新）。LibraryPage 在两处自动分页 effect 守卫 isPlaceholderData，避免拿旧数据的 cursor 去拉新查询的下一页；筛选/搜索/排序/密度变化时把内部滚动容器复位到顶部（AppLayout 只在 pathname 变化时重挂，search 变化不会自动复位）。 |
 | `UX-5` | Editorial Ink 视觉升级：纸感表面、发丝线、中文衬线展示字与单一靛蓝强调色 | P2 | ✅ done | 5/5 | 展示字体 Space Grotesk → Bricolage Grotesque（变量 600–800），新增 Noto Serif SC 600 + JetBrains Mono 400/500；.atelier-serif 加 font-synthesis:none 让拉丁走 Instrument Serif 真斜体、中文保持正体宋体；.atelier-display 行高 0.94→1.04（CJK 不再拥挤）。新增 --paper-edge 内高光并折进 shadow-raised/float/overlay/modal，新增 .surface-paper 纸感渐变；仪表盘移除 8 色 TILE 彩虹方块改用单一品牌强调 + 语义 soft/ink 配色；内联 SVG 图标改 Lucide（Archive / TriangleAlert）；.atelier-eyebrow/.atelier-index 移入 @layer components 以便 text-* 覆盖；Field 的 w-* 覆盖 w-full 修复页头排序下拉被拉满宽。 |
+| `AUDIT-1` | 全功能审查修复：会话静默续期、同步隐私边界、AI 收尾竞态与 P2/P3 加固 | P1 | ✅ done | 10/10 | P1：api.ts 401 单飞刷新并重试一次（request/requestNdjson/downloadBlob），15 分钟过期不再直接登出；sync-push 跳过 is_private/私密标签书签并上报 private_bookmark，delete 同样加隐私边界，LWW 跳过时不再 bump updated_at；organize 以 sawFinalizing 标记 + workers 结束后 GET 复核决定 /finalize。P2：保险库化清空 snapshot 列并删 R2 对象、快照缓存 1 年改 1 天；runList 仅首页 COUNT、similarBookmarks 池上限 5000；attachTags 与 /api/tags 计数套 PRIVATE_BOOKMARK_CLAUSE；分享密码复用 auth_attempts 限流并校验最少 6 位；tags/merge 源标签查询分片；import commit 开始即原子消费 staging、计数按实际提交结果；feed 手动跟随重定向逐跳 SSRF 校验 + 5MB 响应上限；consumeAiCredit 改 CAS 条件扣减并记真实扣减量；bookmarks/[id] 拒绝写保险库/私密标签行；Feeds/CollectionDetail/AiSection/ApiKeysSection 补 QueryErrorState。P3：Functions CSP 与 _headers 对齐、last_used_at 每小时最多写一次、settings 布尔严格判定、export 三格式改分页背压流、import 日志走 logger。未纳入本轮：巨型文件拆分与 collect.ts 批量化（需单独排期）。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

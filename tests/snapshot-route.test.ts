@@ -36,7 +36,10 @@ describe('GET /api/snapshots/[key]', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('image/webp');
-    expect(res.headers.get('Cache-Control')).toContain('max-age=31536000');
+    // Short cache (1 day): the key doubles as the access token, so a removed
+    // or vaulted bookmark's image must become unreachable within a bounded
+    // window rather than staying immutable for a year.
+    expect(res.headers.get('Cache-Control')).toContain('max-age=86400');
     const buf = new Uint8Array(await res.arrayBuffer());
     expect(Array.from(buf)).toEqual([1, 2, 3, 4, 5]);
   });

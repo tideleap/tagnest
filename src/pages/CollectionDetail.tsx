@@ -13,6 +13,7 @@ import {
   Menu,
   Modal,
   PageHeader,
+  QueryErrorState,
   Skeleton,
   tagColorVars,
 } from '@/components/ui';
@@ -64,7 +65,7 @@ function summarizeQuery(q: SavedSearchQuery, tags: Tag[] | undefined): string {
 export function CollectionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { data, isLoading } = useCollection(id ?? null);
+  const { data, isLoading, isError, refetch } = useCollection(id ?? null);
   const { data: tags } = useTags();
 
   const remove = useRemoveFromCollection();
@@ -85,6 +86,13 @@ export function CollectionDetail() {
         <Skeleton className="h-9 w-64 rounded-md" />
         <Skeleton className="h-40 w-full rounded-lg" />
       </div>
+    );
+  }
+
+  // A failed load must not be mistaken for "this collection no longer exists".
+  if (isError && !collection) {
+    return (
+      <QueryErrorState message="集合内容没有加载出来。" onRetry={() => void refetch()} />
     );
   }
 

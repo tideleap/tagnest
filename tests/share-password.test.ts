@@ -109,4 +109,47 @@ describe('share password gate (GET /api/public/:slug)', () => {
       status: 404,
     });
   });
+
+  it('records failures per share bucket and answers 429 once the cap is hit', async () => {
+    const db = new MockDb();
+    const env = makeEnv({ DB: db });
+    seedShare(db, { password_hash: await hashPassword('s3cret', env) });
+
+    await expect(publicEndpoint(makeCtx(env, 'reading', 'wrong'))).rejects.toMatchObject({
+      status: 403,
+    });
+    // Both the per-IP bucket and the per-share bucket get a failure row.
+    const buckets = db.auth_attempts.map((r) => r.bucket).sort();
+    expect(buckets).toEqual(['email:share:reading', 'ip:unknown']);
+
+    // MAX_PER_EMAIL = 8: fill the share bucket, the next attempt is braked
+    // before the password is even checked (even with the correct password).
+    for (let i = 0; i < 8; i++) {
+      db.auth_attempts.push({
+        id: `seed-${i}`,
+        bucket: 'email:share:reading',
+        created_at: '2099-01-01T00:00:00.000Z',
+      });
+    }
+    await expect(publicEndpoint(makeCtx(env, 'reading', 's3cret'))).rejects.toMatchObject({
+      status: 429,
+      code: 'too_many_attempts',
+    });
+  });
+
+  it('clears the share bucket after a successful password check', async () => {
+    const db = new MockDb();
+    const env = makeEnv({ DB: db });
+    db.users.push({ id: USER, display_name: '分享者' });
+    seedShare(db, { password_hash: await hashPassword('s3cret', env) });
+
+    await expect(publicEndpoint(makeCtx(env, 'reading', 'wrong'))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(db.auth_attempts.some((r) => r.bucket === 'email:share:reading')).toBe(true);
+
+    const res = await publicEndpoint(makeCtx(env, 'reading', 's3cret'));
+    expect(res.status).toBe(200);
+    expect(db.auth_attempts.some((r) => r.bucket === 'email:share:reading')).toBe(false);
+  });
 });

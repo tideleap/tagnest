@@ -108,13 +108,13 @@ export const onRequestPut: PagesFunction<Env, string, RequestData> = async (ctx)
     merged.snapshotRetentionLimit = parseRetentionLimit(body.snapshotRetentionLimit);
   }
   if ('searchAutoClearEnabled' in body) {
-    merged.searchAutoClearEnabled = Boolean(body.searchAutoClearEnabled);
+    merged.searchAutoClearEnabled = body.searchAutoClearEnabled === true || body.searchAutoClearEnabled === 1;
   }
   if ('searchAutoClearDelay' in body) {
     merged.searchAutoClearDelay = parseAutoClearDelay(body.searchAutoClearDelay, 'searchAutoClearDelay');
   }
   if ('tagsAutoClearEnabled' in body) {
-    merged.tagsAutoClearEnabled = Boolean(body.tagsAutoClearEnabled);
+    merged.tagsAutoClearEnabled = body.tagsAutoClearEnabled === true || body.tagsAutoClearEnabled === 1;
   }
   if ('tagsAutoClearDelay' in body) {
     merged.tagsAutoClearDelay = parseAutoClearDelay(body.tagsAutoClearDelay, 'tagsAutoClearDelay');

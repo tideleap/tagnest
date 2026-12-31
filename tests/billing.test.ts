@@ -131,18 +131,35 @@ function makeBillingDb(seed?: { userId: string; balance: number; used?: number }
         async run() {
           const u = sql.replace(/\s+/g, ' ').toUpperCase();
           if (u.startsWith('INSERT INTO AI_CREDIT_BALANCES')) {
-            // bind order: [userId, spend(used on insert), ts, spend(−Δ), spend(+Δ)]
+            // Legacy absolute upsert shape (kept for any other caller).
             const userId = String(params[0]);
             const spend = Number(params[1]);
             const existing = balances.get(userId);
             if (existing) {
-              // ON CONFLICT DO UPDATE: relative, clamped at 0.
               existing.balance = Math.max(existing.balance - spend, 0);
               existing.used += spend;
             } else {
-              // Fresh row: balance starts at 0 (VALUES literal), used = spend.
               balances.set(userId, { balance: 0, used: spend });
             }
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (u.startsWith('INSERT OR IGNORE INTO AI_CREDIT_BALANCES')) {
+            // Fresh meter row: (user_id, balance, used, updated_at).
+            const userId = String(params[0]);
+            if (balances.has(userId)) return { success: true, meta: { changes: 0 } };
+            balances.set(userId, { balance: 0, used: 0 });
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (
+            u.startsWith('UPDATE AI_CREDIT_BALANCES SET BALANCE = BALANCE - ?, USED = USED + ?, UPDATED_AT = ?')
+          ) {
+            // Conditional CAS decrement: (actual, actual, ts, userId, actual).
+            const actual = Number(params[0]);
+            const userId = String(params[3]);
+            const row = balances.get(userId);
+            if (!row || row.balance < actual) return { success: true, meta: { changes: 0 } };
+            row.balance -= actual;
+            row.used += actual;
             return { success: true, meta: { changes: 1 } };
           }
           if (u.startsWith('INSERT INTO AI_CREDIT_LEDGER')) {
@@ -162,6 +179,11 @@ function makeBillingDb(seed?: { userId: string; balance: number; used?: number }
             const userId = String(params[0]);
             const row = balances.get(userId);
             return row ? { balance: row.balance, used: row.used } : null;
+          }
+          if (u.startsWith('SELECT BALANCE FROM AI_CREDIT_BALANCES')) {
+            const userId = String(params[0]);
+            const row = balances.get(userId);
+            return row ? { balance: row.balance } : null;
           }
           return null;
         },
@@ -216,8 +238,11 @@ describe('B-4: consumeAiCredit — atomic decrement', () => {
     const row = balances.get('u1')!;
     expect(row.balance).toBe(0); // clamped, never negative
     expect(row.balance).toBeGreaterThanOrEqual(0);
-    expect(row.used).toBe(120); // usage accumulates the full requested amount
-    expect(ledger).toHaveLength(6);
+    // Only the 5 credits that actually existed are consumed; `used` and the
+    // ledger record the real deduction so ledger sum reconciles with balance.
+    expect(row.used).toBe(5);
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0].delta).toBe(-5);
   });
 
   it('returns the post-decrement balance for a single sequential spend', async () => {
@@ -236,11 +261,12 @@ describe('B-4: consumeAiCredit — atomic decrement', () => {
     const env = envFor(db);
 
     const remaining = await consumeAiCredit(env, 'u-new', 10, 'ai.suggest');
-    // No prior credits: max(0 − 10, 0) = 0.
+    // No prior credits: the meter row is created empty and nothing is charged
+    // (a user without a balance row has nothing to deduct).
     expect(remaining).toBe(0);
     const row = balances.get('u-new')!;
     expect(row.balance).toBe(0);
-    expect(row.used).toBe(10);
+    expect(row.used).toBe(0);
   });
 
   it('treats a zero/negative spend as a no-op that just reports the balance', async () => {

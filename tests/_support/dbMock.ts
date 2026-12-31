@@ -179,7 +179,7 @@ export class MockDb {
       const userId = params[0] as string;
       return this.api_keys.filter((r) => r.user_id === userId);
     }
-    if (u.startsWith('SELECT ID, USER_ID, SCOPES, EXPIRES_AT FROM API_KEYS WHERE TOKEN_HASH')) {
+    if (u.startsWith('SELECT ID, USER_ID, SCOPES, EXPIRES_AT, LAST_USED_AT FROM API_KEYS WHERE TOKEN_HASH')) {
       const hash = params[0] as string;
       return this.api_keys.filter((r) => r.token_hash === hash);
     }
@@ -1161,7 +1161,8 @@ export class MockDb {
       u.includes('AND B.ID <> ?')
     ) {
       const userId = params[0] as string;
-      const sourceId = params[params.length - 1] as string;
+      const sourceId = params[1] as string;
+      const limit = Number(params[2] ?? 5000);
       return this.bookmarks
         .filter(
           (b) =>
@@ -1172,7 +1173,8 @@ export class MockDb {
             !this.hasPrivateTag(b.id, userId) &&
             b.id !== sourceId,
         )
-        .map((b) => ({ ...b }));
+        .map((b) => ({ ...b }))
+        .slice(0, limit);
     }
     // --- bookmarks: public list (runList / listBookmarks) ------------
     if (
@@ -1669,11 +1671,35 @@ export class MockDb {
       return [];
     }
 
+    // --- bookmarks: [id] route ownership/visibility pre-check ---------
+    // Mirrors the PATCH handler's lookup: unfiltered on purpose so the handler
+    // can tell "absent" from "vaulted / hidden by a private tag". Params:
+    // [id, userId].
+    if (
+      u.startsWith('SELECT B.ID, B.IS_PRIVATE, EXISTS (') &&
+      u.includes('FROM BOOKMARKS B WHERE B.ID = ? AND B.USER_ID = ?')
+    ) {
+      const [id, userId] = params as string[];
+      const row = this.bookmarks.find((b) => b.id === id && b.user_id === userId);
+      return row
+        ? [
+            {
+              id: row.id,
+              is_private: row.is_private ?? 0,
+              hidden_by_tag: this.hasPrivateTag(row.id as string, userId) ? 1 : 0,
+            },
+          ]
+        : [];
+    }
+
     // --- bookmarks: sync-push pre-lookup (B-12) ----------------------
     // Returns the row (live OR soft-deleted) keyed by url_key so the push
     // handler can revive vs update vs insert. Params: [userId, urlKey].
     if (
-      u.startsWith('SELECT ID, UPDATED_AT, DELETED_AT, IS_FAVORITE, IS_ARCHIVED FROM BOOKMARKS WHERE USER_ID = ? AND URL_KEY = ?')
+      u.startsWith(
+        'SELECT B.ID, B.UPDATED_AT, B.DELETED_AT, B.IS_FAVORITE, B.IS_ARCHIVED, B.IS_PRIVATE',
+      ) &&
+      u.includes('FROM BOOKMARKS B WHERE B.USER_ID = ? AND B.URL_KEY = ?')
     ) {
       const [userId, urlKey] = params as string[];
       const row = this.bookmarks.find((b) => b.user_id === userId && b.url_key === urlKey);
@@ -1685,6 +1711,8 @@ export class MockDb {
               deleted_at: row.deleted_at ?? null,
               is_favorite: row.is_favorite ?? 0,
               is_archived: row.is_archived ?? 0,
+              is_private: row.is_private ?? 0,
+              hidden_by_tag: this.hasPrivateTag(row.id as string, userId) ? 1 : 0,
             },
           ]
         : [];
@@ -1700,7 +1728,38 @@ export class MockDb {
     ) {
       const [delTs, ts, userId, urlKey] = params as string[];
       const row = this.bookmarks.find(
-        (b) => b.user_id === userId && b.url_key === urlKey && b.deleted_at == null,
+        (b) =>
+          b.user_id === userId &&
+          b.url_key === urlKey &&
+          b.deleted_at == null &&
+          b.is_private !== 1 &&
+          !this.hasPrivateTag(b.id as string, userId),
+      );
+      if (row) {
+        row.deleted_at = delTs;
+        row.updated_at = ts;
+        this.lastChanges = 1;
+      } else {
+        this.lastChanges = 0;
+      }
+      return [];
+    }
+    // --- bookmarks: soft-delete by id (DELETE /api/bookmarks/:id) -----
+    // Mirrors the handler's privacy boundary: vaulted rows and rows hidden by
+    // a private tag are not deletable from the ordinary surface. Params:
+    // [deleted_at, updated_at, id, userId].
+    if (
+      u.startsWith('UPDATE BOOKMARKS SET DELETED_AT = ?, UPDATED_AT = ? WHERE ID = ? AND USER_ID = ?') &&
+      u.includes('AND DELETED_AT IS NULL AND IS_PRIVATE = 0')
+    ) {
+      const [delTs, ts, id, userId] = params as string[];
+      const row = this.bookmarks.find(
+        (b) =>
+          b.id === id &&
+          b.user_id === userId &&
+          b.deleted_at == null &&
+          b.is_private !== 1 &&
+          !this.hasPrivateTag(b.id as string, userId),
       );
       if (row) {
         row.deleted_at = delTs;

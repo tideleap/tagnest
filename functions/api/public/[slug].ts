@@ -3,6 +3,7 @@ import { ApiException, json, notFound } from '../../_lib/http';
 import { nowIso } from '../../_lib/ids';
 import { verifyPassword } from '../../_lib/auth';
 import { mapShare, readCache, renderShare, writeCache } from '../../_lib/shares';
+import { assertNotThrottled, clearFailures, recordFailure } from '../../_lib/throttle';
 
 /**
  * Anonymous read endpoint behind /s/:slug.
@@ -68,10 +69,17 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
         palette: share.palette,
       });
     }
+    // PBKDF2 verification is deliberately expensive, so an unthrottled gate is
+    // both a guessing oracle and a CPU drain. The same failure buckets as the
+    // login endpoints are used, keyed by IP and by the share slug.
+    const shareBucket = `share:${slug}`;
+    await assertNotThrottled(ctx.env, ctx.request, shareBucket);
     const ok = await verifyPassword(presented, String(row.password_hash));
     if (!ok) {
+      await recordFailure(ctx.env, ctx.request, shareBucket);
       throw new ApiException(403, 'share_password_invalid', '访问密码不正确');
     }
+    await clearFailures(ctx.env, shareBucket);
   }
 
   const payload = await renderShare(ctx.env, share, row.user_id as string);

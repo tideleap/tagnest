@@ -83,7 +83,7 @@ describe('import parseJson snapshot references (Y4)', () => {
 });
 
 describe('import commit writes snapshot references (Y4)', () => {
-  function makeDb() {
+  function makeDb(consumeChanges = 1) {
     const captured: Array<{ sql: string; binds: unknown[] }> = [];
     return {
       captured,
@@ -113,7 +113,12 @@ describe('import commit writes snapshot references (Y4)', () => {
                 return null;
               },
               all: async () => ({ results: [] }),
-              run: async () => ({ success: true, meta: {} }),
+              // The commit handler atomically consumes the staging row before
+              // writing; report one affected row for that DELETE.
+              run: async () =>
+                /DELETE FROM import_staging/i.test(sql)
+                  ? { success: true, meta: { changes: consumeChanges } }
+                  : { success: true, meta: {} },
             };
           },
         };
@@ -148,5 +153,28 @@ describe('import commit writes snapshot references (Y4)', () => {
     // The latest key lands in snapshot_key; the whole history is stored as JSON.
     expect(insert!.binds).toContain('snap/latest-a');
     expect(insert!.binds).toContain(JSON.stringify(['snap/old-a', 'snap/latest-a']));
+  });
+
+  it('rejects a replayed commit with 409 once the staging token was already consumed', async () => {
+    // The atomic consume (DELETE ... WHERE token = ?) affects 0 rows → a
+    // concurrent or replayed request must not re-import the same payload.
+    const db = makeDb(0);
+    const request = new Request('https://tagnest.local/api/import/commit', {
+      method: 'POST',
+      body: JSON.stringify({ token: 'tok', foldersAsTags: true, skipDuplicates: true }),
+    });
+    const ctx = {
+      request,
+      env: { DB: db },
+      data: { user: {}, userId: 'u_test' },
+      waitUntil: () => {},
+    } as unknown as Parameters<typeof onRequestPost>[0];
+
+    await expect(onRequestPost(ctx)).rejects.toMatchObject({
+      status: 409,
+      code: 'conflict',
+    });
+    // Nothing was written for the rejected replay.
+    expect(db.captured.some((s) => /INSERT OR IGNORE INTO bookmarks/.test(s.sql))).toBe(false);
   });
 });

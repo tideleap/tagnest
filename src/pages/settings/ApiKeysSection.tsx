@@ -10,6 +10,7 @@ import {
   IconButton,
   Input,
   Modal,
+  QueryErrorState,
   Select,
   Skeleton,
   toast,
@@ -39,7 +40,7 @@ const KEY_EXPIRY_OPTIONS = [
 ];
 
 export function ApiKeysSection() {
-  const { data: keys, isLoading } = useApiKeys();
+  const { data: keys, isLoading, isError, refetch } = useApiKeys();
   const create = useCreateApiKey();
   const del = useDeleteApiKey();
 
@@ -88,6 +89,12 @@ export function ApiKeysSection() {
       >
         {isLoading ? (
           <Skeleton className="h-24 w-full" />
+        ) : isError ? (
+          <QueryErrorState
+            compact
+            message="访问密钥列表没有加载出来。"
+            onRetry={() => void refetch()}
+          />
         ) : keys && keys.length > 0 ? (
           <ul className="flex flex-col gap-2">
             {keys.map((k) => (

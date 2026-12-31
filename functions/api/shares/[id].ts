@@ -131,6 +131,9 @@ export const onRequestPatch: PagesFunction<Env, string, RequestData> = async (ct
       params.push(null);
     } else {
       const password = String(body.password);
+      if (password.length < 6) {
+        throw badRequest('访问密码至少 6 位', { password: '密码至少 6 位' });
+      }
       if (password.length > 200) {
         throw badRequest('访问密码过长', { password: '密码不能超过 200 个字符' });
       }

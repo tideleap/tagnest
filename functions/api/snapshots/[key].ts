@@ -33,8 +33,11 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
 
   const headers = new Headers();
   headers.set('Content-Type', object.httpMetadata?.contentType ?? snapshotContentType());
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-  headers.set('CDN-Cache-Control', 'public, max-age=31536000');
+  // The key doubles as the access token, so a short client cache (a day) is
+  // enough for card renders while keeping the window for a removed or
+  // vaulted bookmark's image to be re-fetched (and 404) bounded.
+  headers.set('Cache-Control', 'public, max-age=86400');
+  headers.set('CDN-Cache-Control', 'public, max-age=86400');
 
   return new Response(object.body, { headers });
 };

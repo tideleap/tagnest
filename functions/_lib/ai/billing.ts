@@ -295,24 +295,57 @@ export async function consumeAiCredit(
 
   const ts = nowIso();
 
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO ai_credit_balances (user_id, balance, used, updated_at)
-       VALUES (?, 0, ?, ?)
-       ON CONFLICT(user_id) DO UPDATE SET
-         balance = MAX(balance - ?, 0),
-         used = used + ?,
-         updated_at = excluded.updated_at`,
-    ).bind(userId, spend, ts, spend, spend),
-    env.DB.prepare(
-      `INSERT INTO ai_credit_ledger (id, user_id, delta, reason, ref, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(newId(), userId, -spend, reason, ref ?? null, ts),
-  ]);
+  // Compare-and-swap loop: read the current balance, then deduct the amount
+  // actually available with a conditional UPDATE (`balance >= ?`). If another
+  // request got there first the UPDATE matches no row and we retry against the
+  // fresh balance. Unlike the previous MAX(balance - spend, 0) clamp, the
+  // ledger row records exactly what was deducted, so the ledger and the
+  // balance stay consistent even when several partitions settle at once.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const row = await env.DB.prepare(
+      `SELECT balance FROM ai_credit_balances WHERE user_id = ? LIMIT 1`,
+    )
+      .bind(userId)
+      .first<{ balance: number }>();
 
-  // Read back the post-decrement balance. Under concurrency this may already
-  // reflect a later decrement, but the stored balance itself is correct — the
-  // decrement above is atomic, so no update is ever lost.
+    if (!row) {
+      // No meter row yet: create an empty one so later reads are stable.
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO ai_credit_balances (user_id, balance, used, updated_at)
+         VALUES (?, 0, 0, ?)`,
+      )
+        .bind(userId, ts)
+        .run();
+      return 0;
+    }
+
+    const balance = Math.max(0, Number(row.balance ?? 0));
+    if (balance <= 0) return 0;
+
+    const actual = Math.min(spend, balance);
+    const res = await env.DB.prepare(
+      `UPDATE ai_credit_balances
+          SET balance = balance - ?, used = used + ?, updated_at = ?
+        WHERE user_id = ? AND balance >= ?`,
+    )
+      .bind(actual, actual, ts, userId, actual)
+      .run();
+
+    if (Number((res as { meta?: { changes?: number } }).meta?.changes ?? 0) === 1) {
+      try {
+        await env.DB.prepare(
+          `INSERT INTO ai_credit_ledger (id, user_id, delta, reason, ref, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+          .bind(newId(), userId, -actual, reason, ref ?? null, ts)
+          .run();
+      } catch {
+        /* ledger is best-effort; the balance itself is already correct */
+      }
+      return balance - actual;
+    }
+  }
+
   return (await getAiCreditBalance(env, userId)).balance;
 }
 

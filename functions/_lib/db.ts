@@ -246,6 +246,7 @@ export async function attachTags(
                  FROM bookmark_tags bt
                  JOIN bookmarks b ON b.id = bt.bookmark_id
                 WHERE b.user_id = ? AND b.deleted_at IS NULL
+                  AND ${PRIVATE_BOOKMARK_CLAUSE}
                   AND bt.tag_id IN (${ph})
                 GROUP BY bt.tag_id`,
       (r) => r,
@@ -668,13 +669,21 @@ async function runList(env: Env, p: ListParams, useFts: boolean) {
     .bind(...params, p.limit + 1)
     .all<Row>();
 
-  const total = await env.DB.prepare(
-    `SELECT COUNT(*) AS c FROM bookmarks b WHERE ${where.sql}`,
-  )
-    .bind(...where.params)
-    .first<{ c: number }>();
+  // The total only matters for the first page: the client reads
+  // `pages[0].total` and later cursor pages cannot change the count in any
+  // way that would be visible. Re-running COUNT(*) on every page doubles the
+  // read cost of deep scrolling, so cursor pages skip it and report 0.
+  let total = 0;
+  if (!p.cursor) {
+    const countRow = await env.DB.prepare(
+      `SELECT COUNT(*) AS c FROM bookmarks b WHERE ${where.sql}`,
+    )
+      .bind(...where.params)
+      .first<{ c: number }>();
+    total = Number(countRow?.c ?? 0);
+  }
 
-  return { rows: rows.results, total: Number(total?.c ?? 0), spec };
+  return { rows: rows.results, total, spec };
 }
 
 export async function listBookmarks(env: Env, p: ListParams) {
@@ -768,6 +777,9 @@ export async function loadBookmark(
  * pool, so they neither appear as recommendations nor leak across the privacy
  * boundary; a private source is resolved against the non-private pool only.
  */
+/** Upper bound on the similarity candidate pool (newest rows win). */
+const SIMILAR_POOL_LIMIT = 5000;
+
 export async function similarBookmarks(
   env: Env,
   userId: string,
@@ -779,13 +791,19 @@ export async function similarBookmarks(
 
   const limit = Math.min(Math.max(Math.floor(opts.limit ?? 8), 1), 30);
 
+  // Bound the candidate pool so a very large library cannot make this
+  // endpoint load every row + every tag link into memory. Recency is the
+  // sensible tie-breaker when the cap is reached; the scored ordering then
+  // runs over at most SIMILAR_POOL_LIMIT rows.
   const pool = await env.DB.prepare(
     `SELECT ${BOOKMARK_COLUMNS}
        FROM bookmarks b
       WHERE b.user_id = ? AND ${PRIVATE_BOOKMARK_CLAUSE}
-        AND b.deleted_at IS NULL AND b.is_archived = 0 AND b.id <> ?`,
+        AND b.deleted_at IS NULL AND b.is_archived = 0 AND b.id <> ?
+      ORDER BY b.created_at DESC
+      LIMIT ?`,
   )
-    .bind(userId, sourceId)
+    .bind(userId, sourceId, SIMILAR_POOL_LIMIT)
     .all<Row>();
 
   const ids = pool.results.map((r) => r.id as string);
@@ -1133,6 +1151,8 @@ export async function setBookmarkPrivate(
             favicon_url = NULL,
             cover_url = NULL,
             note = NULL,
+            snapshot_key = NULL,
+            snapshot_keys = NULL,
             encrypted_blob = ?,
             updated_at = ?
       WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND is_private = 0`,

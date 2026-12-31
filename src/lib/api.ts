@@ -53,6 +53,44 @@ export function setUnauthorizedHandler(fn: (() => void) | null) {
 }
 
 /**
+ * Single-flight session refresh.
+ *
+ * Access tokens live 15 minutes; the refresh cookie lives much longer. Any
+ * 401 on a normal request therefore means "the access token expired", not
+ * "the user signed out" — so the request layer asks `/auth/refresh` for a new
+ * token and retries once before declaring the session dead. Concurrent 401s
+ * share the same in-flight refresh so a burst of queries triggers one call
+ * (and one rotation of the refresh cookie) rather than N.
+ */
+let refreshPromise: Promise<boolean> | null = null;
+
+async function performRefresh(): Promise<boolean> {
+  try {
+    const res = await fetch(`${BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => null)) as { accessToken?: string } | null;
+    if (!data?.accessToken) return false;
+    setAccessToken(data.accessToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function refreshSession(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = performRefresh().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
+/**
  * Default request deadline.
  *
  * Without one, a stalled connection leaves the promise pending forever: React
@@ -101,10 +139,12 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
   skipAuthRedirect?: boolean;
   /** Override the request deadline; defaults to `DEFAULT_TIMEOUT_MS`. */
   timeoutMs?: number;
+  /** Internal: set after a 401-triggered refresh so the retry happens only once. */
+  retried?: boolean;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, skipAuthRedirect, headers, timeoutMs, signal, ...rest } = options;
+  const { body, skipAuthRedirect, headers, timeoutMs, signal, retried, ...rest } = options;
 
   const isFormData = body instanceof FormData;
   const finalHeaders = new Headers(headers);
@@ -146,6 +186,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (!response.ok) {
     const err = payload as ApiError | null;
     if (response.status === 401 && !skipAuthRedirect) {
+      // Expired access token: refresh silently and replay the request once.
+      if (!retried && (await refreshSession())) {
+        return request<T>(path, { ...options, retried: true });
+      }
       onUnauthorized?.();
     }
     throw new HttpError(
@@ -180,7 +224,7 @@ export async function requestNdjson<T>(
   path: string,
   body: unknown,
   onProgress: (p: ImportProgress) => void,
-  options: { timeoutMs?: number; signal?: AbortSignal } = {},
+  options: { timeoutMs?: number; signal?: AbortSignal; retried?: boolean } = {},
 ): Promise<T> {
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
@@ -209,7 +253,12 @@ export async function requestNdjson<T>(
     } catch {
       /* keep the fallback message */
     }
-    if (response.status === 401) onUnauthorized?.();
+    if (response.status === 401) {
+      if (!options.retried && (await refreshSession())) {
+        return requestNdjson<T>(path, body, onProgress, { ...options, retried: true });
+      }
+      onUnauthorized?.();
+    }
     throw new HttpError(response.status, 'import_failed', message);
   }
 
@@ -295,6 +344,7 @@ export const api = {
  */
 export async function downloadBlob(
   path: string,
+  retried = false,
 ): Promise<{ blob: Blob; filename: string | null }> {
   const headers = new Headers();
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
@@ -312,7 +362,10 @@ export async function downloadBlob(
   }
 
   if (!response.ok) {
-    if (response.status === 401) onUnauthorized?.();
+    if (response.status === 401) {
+      if (!retried && (await refreshSession())) return downloadBlob(path, true);
+      onUnauthorized?.();
+    }
     throw new HttpError(response.status, 'download_failed', `导出失败（${response.status}）`);
   }
 

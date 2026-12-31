@@ -136,7 +136,10 @@ describe('POST /api/bookmarks/sync-push', () => {
     expect(body.applied).toBe(1);
     const row = db.bookmarks.find((b) => b.id === 'b1')!;
     expect(row.title).toBe('Newer'); // unchanged — server is newer
-    expect(row.updated_at > '2024-06-01T00:00:00Z').toBe(true); // touch still recorded
+    // updated_at is deliberately NOT bumped when the write is skipped: bumping
+    // it to "now" made every later change from the extension compare as stale
+    // forever, turning last-write-wins into "server always wins".
+    expect(row.updated_at).toBe('2024-06-01T00:00:00Z');
   });
 
   it('reconciles tag names on upsert', async () => {
@@ -290,5 +293,72 @@ describe('POST /api/bookmarks/sync-push — categoryPath (C4-3)', () => {
     expect(body.failed).toBe(1);
     expect(body.errors[0].code).toBe('invalid_category_path');
     expect(db.bookmark_primary_category).toHaveLength(0);
+  });
+});
+
+describe('POST /api/bookmarks/sync-push — privacy boundary', () => {
+  it('skips a vaulted bookmark (is_private = 1) with private_bookmark instead of overwriting it', async () => {
+    seedBm(db, 'p1', USER, 'a.com/vault', 'Secret', '2024-01-01T00:00:00Z', { is_private: 1 });
+    db.bookmark_tags.push({ bookmark_id: 'p1', tag_id: 't_keep' });
+    db.tags.push({ id: 't_keep', user_id: USER, name: 'keep', is_private: 0 });
+
+    const res = await pushChanges(
+      postCtx(env, USER, [
+        { op: 'upsert', url: 'https://a.com/vault', title: 'Leaked', tagNames: ['injected'] },
+        { op: 'upsert', url: 'https://a.com/plain', title: 'Plain' },
+      ]),
+    );
+    const body = await res.json();
+    // The batch continues: one skipped with an honest error, one applied.
+    expect(body.applied).toBe(1);
+    expect(body.failed).toBe(1);
+    expect(body.errors[0]).toMatchObject({ index: 0, code: 'private_bookmark' });
+
+    const row = db.bookmarks.find((b) => b.id === 'p1')!;
+    expect(row.title).toBe('Secret');
+    expect(row.updated_at).toBe('2024-01-01T00:00:00Z');
+    // Original tag link kept, injected tag never linked, no duplicate row.
+    expect(db.bookmark_tags.filter((bt) => bt.bookmark_id === 'p1').map((bt) => bt.tag_id)).toEqual(['t_keep']);
+    expect(db.tags.some((t) => String(t.name).toLowerCase() === 'injected')).toBe(false);
+    expect(db.bookmarks.filter((b) => b.url_key === 'a.com/vault')).toHaveLength(1);
+    expect(db.bookmarks.some((b) => b.url_key === 'a.com/plain')).toBe(true);
+  });
+
+  it('skips a bookmark hidden by a private tag without dropping the private tag link', async () => {
+    seedBm(db, 'h1', USER, 'a.com/hidden', 'Hidden', '2024-01-01T00:00:00Z');
+    db.tags.push({ id: 't_priv', user_id: USER, name: 'secret', is_private: 1 });
+    db.bookmark_tags.push({ bookmark_id: 'h1', tag_id: 't_priv' });
+
+    const res = await pushChanges(
+      postCtx(env, USER, [{ op: 'upsert', url: 'https://a.com/hidden', title: 'Exposed', tagNames: ['public'] }]),
+    );
+    const body = await res.json();
+    expect(body.applied).toBe(0);
+    expect(body.failed).toBe(1);
+    expect(body.errors[0]).toMatchObject({ index: 0, code: 'private_bookmark' });
+
+    const row = db.bookmarks.find((b) => b.id === 'h1')!;
+    expect(row.title).toBe('Hidden');
+    // The private tag link must survive — replacing it would un-hide the row.
+    expect(db.bookmark_tags.filter((bt) => bt.bookmark_id === 'h1').map((bt) => bt.tag_id)).toEqual(['t_priv']);
+  });
+
+  it('ignores a delete for a vaulted or private-tag bookmark', async () => {
+    seedBm(db, 'p1', USER, 'a.com/vault', 'Secret', '2024-01-01T00:00:00Z', { is_private: 1 });
+    seedBm(db, 'h1', USER, 'a.com/hidden', 'Hidden', '2024-01-01T00:00:00Z');
+    db.tags.push({ id: 't_priv', user_id: USER, name: 'secret', is_private: 1 });
+    db.bookmark_tags.push({ bookmark_id: 'h1', tag_id: 't_priv' });
+
+    const res = await pushChanges(
+      postCtx(env, USER, [
+        { op: 'delete', url: 'https://a.com/vault' },
+        { op: 'delete', url: 'https://a.com/hidden' },
+      ]),
+    );
+    const body = await res.json();
+    expect(body.applied).toBe(2);
+    expect(body.failed).toBe(0);
+    expect(db.bookmarks.find((b) => b.id === 'p1')!.deleted_at).toBeNull();
+    expect(db.bookmarks.find((b) => b.id === 'h1')!.deleted_at).toBeNull();
   });
 });
