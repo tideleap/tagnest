@@ -93,14 +93,6 @@ export default tseslint.config(
     },
   },
   {
-    // Decision D2: `--shadow-xs` / `--shadow-sm` are demoted to a private
-    // ladder owned by CategoryView.css. CategoryView.tsx is the only .tsx
-    // consumer (2 sites), so it is exempted from the off-scale check rather
-    // than forced onto shadow-raised and made inconsistent with its own CSS.
-    files: ['src/components/library/CategoryView.tsx'],
-    rules: { 'tagnest/no-offscale-tokens': 'off' },
-  },
-  {
     // The lint rules and their RuleTester suite are plain Node ESM scripts, so
     // they need the Node globals (`console`, `process`, …). Without this block
     // `no-undef` from js.configs.recommended flags the suite's success line.

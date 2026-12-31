@@ -61,7 +61,7 @@ export const NavigationTile = memo(function NavigationTile({ bookmark: b }: { bo
       title={title}
       className={cx(
         'focus-ring group relative flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-3',
-        'transition-all duration-150 hover:-translate-y-0.5 hover:border-brand hover:shadow-float',
+        'transition-all duration-150 hover:-translate-y-0.5 hover:border-line-strong hover:bg-surface-hover hover:shadow-raised',
       )}
     >
       <div className="flex items-start gap-2.5">

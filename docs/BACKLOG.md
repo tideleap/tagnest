@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 113 条（其中 2 条为跨文档别名），独立需求 111 项：✅ done 105 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
+> 登记 114 条（其中 2 条为跨文档别名），独立需求 112 项：✅ done 106 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -237,6 +237,7 @@ npm run backlog:write   # 重新生成下方状态表
 | `AUDIT-1` | 全功能审查修复：会话静默续期、同步隐私边界、AI 收尾竞态与 P2/P3 加固 | P1 | ✅ done | 10/10 | P1：api.ts 401 单飞刷新并重试一次（request/requestNdjson/downloadBlob），15 分钟过期不再直接登出；sync-push 跳过 is_private/私密标签书签并上报 private_bookmark，delete 同样加隐私边界，LWW 跳过时不再 bump updated_at；organize 以 sawFinalizing 标记 + workers 结束后 GET 复核决定 /finalize。P2：保险库化清空 snapshot 列并删 R2 对象、快照缓存 1 年改 1 天；runList 仅首页 COUNT、similarBookmarks 池上限 5000；attachTags 与 /api/tags 计数套 PRIVATE_BOOKMARK_CLAUSE；分享密码复用 auth_attempts 限流并校验最少 6 位；tags/merge 源标签查询分片；import commit 开始即原子消费 staging、计数按实际提交结果；feed 手动跟随重定向逐跳 SSRF 校验 + 5MB 响应上限；consumeAiCredit 改 CAS 条件扣减并记真实扣减量；bookmarks/[id] 拒绝写保险库/私密标签行；Feeds/CollectionDetail/AiSection/ApiKeysSection 补 QueryErrorState。P3：Functions CSP 与 _headers 对齐、last_used_at 每小时最多写一次、settings 布尔严格判定、export 三格式改分页背压流、import 日志走 logger。未纳入本轮：巨型文件拆分与 collect.ts 批量化（需单独排期）。 |
 | `VER-1` | 设置 → 关于 TagNest 展示线上构建版本与 GitHub 提交 | P2 | ✅ done | 4/4 | /api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，wrangler 部署时自动附带 git 提交元数据）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。 |
 | `CAT-2` | 分类方案 v2：固定两级（领域 › 站点）+ 受控领域词表 + 导入导出与旧数据整理 | P1 | ✅ done | 15/15 | 根因：v1 让模型按批次自由发明 1-3 级 path，跨批次/分片产生领域同义分裂、父子不一致与三级碎片。v2 固定两级：L1=13 个受控领域（模型只从词表选 domain，未知→其他），L2=由 URL 经 canonicalSiteLabel 确定性派生（站点夹，长后缀品牌匹配），深度硬上限 2；CATEGORIZE_PROMPT_VERSION=2026-12-31 使旧缓存失效；新站点夹不再强制审核，兜底为 未分类 › 站点（needsReview）。旧数据：normalizeCategoryPath 折叠 >2 级为 [领域,最深层] 并在导出保留 originalPath；ensureCategoryPath(s) 命中同名节点后重挂规范父级；POST /api/category/normalize 原地重指向存量 placement（幂等）。传输：GET /api/category/export?format=json|html（CategoryExportDocument / Netscape HTML，含全部存活非私密书签），POST /api/category/import（JSON/HTML/CSV，urlKey 匹配本人书签，source='import'，未匹配只计数不删除，重复导入幂等），面板 CategoryExportPanel 提供下载/导入/整理。未纳入：旧空文件夹的自动回收（会影响标签/集合引用）。 |
+| `CAT-3` | 收件箱分类界面重构：左侧分类目录 + 搜索工具条 + 站点分组网格，移除门户式冗余模块 | P2 | ✅ done | 9/9 | 根因：分类视图沿用门户式堆叠（问候 Hero + 统计卡 + 常用/最近访问条 + 全网热搜榜 + 顶部分类胶囊 + 底部热门标签 + emoji 分类图标），同一批书签重复出现在 4 个区块，与 Editorial Ink 设计系统和两级分类方案割裂（双层 h1、emoji、彩色渐变）。重构：CategoryView 改为浏览器书签文件夹式三块结构——左侧（移动端顶部）分类目录（全部 + 各分类，色点/图标 + 计数，lg 吸顶）、右侧工具条（范围标题 + 数量 + 搜索框，全部视图跨分类过滤，单分类过滤当前分类）、内容区（全部视图按分类编号分段，单分类按二级站点分段；未分类客户端按 siteFolderName 自动分桶为 未分类 › 站点）。移除了 Hero 问候/统计卡、常用/最近访问固定条（含 localStorage 置顶）、最近添加条、全网热搜榜、底部标签栏、emoji 分类图标与 CategoryView.css 私有动画；新增 LibraryPage 在分类模式下隐藏不适用的「排序方式」与「保存为智能集合」。未纳入：跨分类拖拽改分类、从分类视图直接批量打标/删除。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

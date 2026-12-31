@@ -1,18 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Bookmark, Tag } from '@shared/types';
 
-// CategoryView streams primary-category placements via an infinite query and
-// records visits on open. Stub both so the test renders without a network and
-// we never depend on a populated writeback feed.
-//
-// We expose the writeback hook as a controllable `vi.fn` (via `vi.hoisted`) so
-// individual tests can inject a category placement map and drive the
-// in-category search through the real data path. The default return mirrors
-// the original stub (`{ pages: [] }`) so the pre-existing tests keep passing.
+// CategoryView streams primary-category placements via an infinite query.
+// Stub it so tests can inject placements without a network.
 const { mockCategoryWriteback } = vi.hoisted(() => ({
   mockCategoryWriteback: vi.fn(),
 }));
@@ -26,66 +20,88 @@ vi.mock('@/hooks/queries', async () => {
   return {
     ...actual,
     useRecordVisit: () => ({ mutate: vi.fn() }),
+    useToggleFavorite: () => ({ mutate: vi.fn() }),
   };
 });
 
 import { CategoryView } from './CategoryView';
 
 const EMPTY_WRITEBACK = {
-  data: { pages: [] as { items: { bookmarkId: string; url: string; title: string; categoryPath: string[] | null }[]; nextCursor: null; total: number }[] },
+  data: {
+    pages: [
+      {
+        items: [] as { bookmarkId: string; url: string; title: string; categoryPath: string[] | null }[],
+        nextCursor: null,
+        total: 0,
+      },
+    ],
+  },
   hasNextPage: false,
   isFetchingNextPage: false,
   fetchNextPage: vi.fn(),
 };
 
-const MOCK_TAG: Tag = {
-  id: 't1',
-  name: '开发技术',
-  parentId: null,
-  colorIndex: 0,
-  count: 1,
-  sortOrder: 0,
-  isPrivate: false,
-  createdAt: '2026-01-01T00:00:00Z',
-};
-
-const MOCK_BOOKMARK: Bookmark = {
-  id: 'b1',
-  url: 'https://example.com',
-  title: 'Example Site',
-  description: null,
-  faviconUrl: null,
-  coverUrl: null,
-  snapshotKey: null,
-  snapshotKeys: [],
-  note: null,
-  aiSummary: null,
-  isFavorite: false,
-  isArchived: false,
-  visitCount: 5,
-  lastVisitedAt: null,
-  manualOrder: 0,
-  tags: [],
-  createdAt: '2026-08-01T10:00:00Z',
-  updatedAt: '2026-08-01T10:00:00Z',
-  deletedAt: null,
-};
-
-function renderView(bookmarks: Bookmark[] = [MOCK_BOOKMARK], tags: Tag[] = [MOCK_TAG]) {
-  const queryClient = new QueryClient();
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <CategoryView bookmarks={bookmarks} tags={tags} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+function tag(partial: Partial<Tag> & Pick<Tag, 'id' | 'name'>): Tag {
+  return {
+    parentId: null,
+    colorIndex: 0,
+    count: 0,
+    sortOrder: 0,
+    isPrivate: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    ...partial,
+  };
 }
 
-/** Feed the writeback feed with explicit category placements for a test. */
-function setWritebackWithCategories(
-  items: { bookmarkId: string; url: string; title: string; categoryPath: string[] | null }[],
-) {
+const CATEGORY_TAGS: Tag[] = [
+  tag({ id: 't-tech', name: '技术', colorIndex: 0 }),
+  tag({ id: 't-gh', name: 'GitHub', parentId: 't-tech', colorIndex: 1 }),
+  tag({ id: 't-design', name: '设计', colorIndex: 2 }),
+  tag({ id: 't-figma', name: 'Figma', parentId: 't-design', colorIndex: 3 }),
+];
+
+function bookmark(partial: Partial<Bookmark> & Pick<Bookmark, 'id' | 'url'>): Bookmark {
+  return {
+    title: '',
+    description: null,
+    faviconUrl: null,
+    coverUrl: null,
+    snapshotKey: null,
+    snapshotKeys: [],
+    note: null,
+    aiSummary: null,
+    isFavorite: false,
+    isArchived: false,
+    visitCount: 0,
+    lastVisitedAt: null,
+    manualOrder: 0,
+    tags: [],
+    createdAt: '2026-08-01T10:00:00Z',
+    updatedAt: '2026-08-01T10:00:00Z',
+    deletedAt: null,
+    ...partial,
+  };
+}
+
+const CATEGORIZED_BOOKMARKS: Bookmark[] = [
+  bookmark({ id: 'b1', url: 'https://github.com', title: 'GitHub', visitCount: 5 }),
+  bookmark({ id: 'b2', url: 'https://example.com', title: 'Example Site', visitCount: 2 }),
+  bookmark({ id: 'b3', url: 'https://www.bbc.com/news', title: '英国广播公司', visitCount: 1 }),
+  bookmark({ id: 'b4', url: 'https://figma.com', title: 'Figma', visitCount: 3 }),
+];
+
+const CATEGORIZED_PATHS: Record<string, string[]> = {
+  b1: ['技术', 'GitHub'],
+  b2: ['技术', 'GitHub'],
+  b3: ['技术'],
+  b4: ['设计', 'Figma'],
+};
+
+function setPlacements(paths: Record<string, string[]> = CATEGORIZED_PATHS, bookmarks = CATEGORIZED_BOOKMARKS) {
+  const items = Object.entries(paths).map(([bookmarkId, categoryPath]) => {
+    const b = bookmarks.find((x) => x.id === bookmarkId)!;
+    return { bookmarkId, url: b.url, title: b.title ?? '', categoryPath };
+  });
   mockCategoryWriteback.mockReturnValue({
     data: { pages: [{ items, nextCursor: null, total: items.length }] },
     hasNextPage: false,
@@ -94,251 +110,228 @@ function setWritebackWithCategories(
   });
 }
 
+function renderView(bookmarks: Bookmark[], tags: Tag[]) {
+  const queryClient = new QueryClient();
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<CategoryView bookmarks={bookmarks} tags={tags} />} />
+          <Route path="/organize" element={<div>ORGANIZE_PAGE</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function rail() {
+  return screen.getByRole('navigation', { name: '分类目录' });
+}
+
 beforeEach(() => {
   localStorage.clear();
   mockCategoryWriteback.mockReturnValue(EMPTY_WRITEBACK);
 });
 
-describe('CategoryView · 全部 tab 门户增强', () => {
-  it('渲染 Hero 问候语、总书签统计与常用区标题', () => {
-    renderView();
+describe('CategoryView · 目录结构与计数', () => {
+  it('左侧分类目录列出全部与各分类的计数', () => {
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-    // The Hero greeting is time-of-day dependent but always one of these.
-    expect(
-      screen.getByText(/^(早上好|中午好|下午好|晚上好|深夜好)$/),
-    ).toBeInTheDocument();
+    const nav = rail();
+    const all = within(nav).getByRole('button', { name: /^全部/ });
+    expect(all).toHaveTextContent('4');
 
-    // Hero stat cards.
-    expect(screen.getByText('总书签')).toBeInTheDocument();
-    expect(screen.getByText('今日新增')).toBeInTheDocument();
-    expect(screen.getByText('本周访问')).toBeInTheDocument();
+    const tech = within(nav).getByRole('button', { name: /技术/ });
+    expect(tech).toHaveTextContent('3');
 
-    // Quick-access strip heading.
-    expect(screen.getByText('常用 / 最近访问')).toBeInTheDocument();
+    const design = within(nav).getByRole('button', { name: /设计/ });
+    expect(design).toHaveTextContent('1');
 
-    // Recently-added strip heading.
-    expect(screen.getByText('最近添加')).toBeInTheDocument();
+    // The old portal chrome (greeting hero / hot ranking / quick access) is gone.
+    expect(screen.queryByText(/^(早上好|中午好|下午好|晚上好|深夜好)$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('全网热搜榜')).not.toBeInTheDocument();
+    expect(screen.queryByText('常用 / 最近访问')).not.toBeInTheDocument();
   });
 
-  it('总书签统计等于传入书签数量', () => {
-    renderView();
-    // The total stat value renders next to the "总书签" label.
-    const label = screen.getByText('总书签');
-    const card = label.closest('div');
-    expect(card).toHaveTextContent('总书签');
-    expect(card).toHaveTextContent('1');
-  });
-});
+  it('「全部」视图按分类分段，并显示编号、名称与书签网格', () => {
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-describe('CategoryView · Hero 问候语时段边界 (greetingFor)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  // [hour, expected greeting] — covers the documented boundaries 5/11/13/18/23.
-  const cases: [number, string][] = [
-    [5, '早上好'],
-    [10, '早上好'],
-    [11, '中午好'],
-    [12, '中午好'],
-    [13, '下午好'],
-    [17, '下午好'],
-    [18, '晚上好'],
-    [22, '晚上好'],
-    [23, '深夜好'],
-    [0, '深夜好'],
-    [4, '深夜好'],
-  ];
-
-  it.each(cases)('hour=%i 渲染「%s」', (hour, expected) => {
-    vi.setSystemTime(new Date(2026, 4, 1, hour, 0, 0));
-    renderView();
-    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '分类总览' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '技术' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: '设计' })).toBeInTheDocument();
+    // 4 bookmarks → 4 tiles, each an anchor.
+    expect(screen.getAllByRole('link')).toHaveLength(4);
   });
 });
 
-describe('CategoryView · 今日新增统计 (isSameDayIso 行为)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('今天创建的书签计入「今日新增」，昨天的不计入', () => {
-    vi.setSystemTime(new Date(2026, 7, 1, 12, 0, 0)); // 2026-08-01 12:00 (local)
-    const todayIso = new Date().toISOString();
-    // 36h back guarantees we cross local midnight even with a timezone offset.
-    const yesterdayIso = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
-
-    const bookmarks: Bookmark[] = [
-      { ...MOCK_BOOKMARK, id: 'b-today', createdAt: todayIso, visitCount: 0 },
-      { ...MOCK_BOOKMARK, id: 'b-yest', createdAt: yesterdayIso, visitCount: 0 },
-    ];
-    renderView(bookmarks);
-
-    const card = screen.getByText('今日新增').closest('div');
-    expect(card).toHaveTextContent('1');
-  });
-
-  it('没有任何今天创建的书签时「今日新增」为 0', () => {
-    vi.setSystemTime(new Date(2026, 7, 1, 12, 0, 0));
-    const yesterdayIso = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
-
-    const bookmarks: Bookmark[] = [
-      { ...MOCK_BOOKMARK, id: 'b-yest', createdAt: yesterdayIso, visitCount: 0 },
-    ];
-    renderView(bookmarks);
-
-    const card = screen.getByText('今日新增').closest('div');
-    expect(card).toHaveTextContent('0');
-  });
-});
-
-describe('CategoryView · 分类内即时搜索 (filterItems / matchesQuery)', () => {
-  const SEARCH_TAGS: Tag[] = [{ ...MOCK_TAG, id: 't-tech', name: '技术' }];
-  const SEARCH_BOOKMARKS: Bookmark[] = [
-    { ...MOCK_BOOKMARK, id: 'b1', title: 'Example Site', url: 'https://example.com', visitCount: 1, createdAt: '2026-08-01T10:00:00Z' },
-    { ...MOCK_BOOKMARK, id: 'b2', title: 'GitHub', url: 'https://github.com', visitCount: 1, createdAt: '2026-08-01T10:00:00Z' },
-    // host/url «bbc.com» is searchable even though the title is in Chinese.
-    { ...MOCK_BOOKMARK, id: 'b3', title: '英国广播公司', url: 'https://www.bbc.com/news', visitCount: 1, createdAt: '2026-08-01T10:00:00Z' },
-  ];
-
-  async function openTechTab() {
-    setWritebackWithCategories([
-      { bookmarkId: 'b1', url: 'https://example.com', title: 'Example Site', categoryPath: ['技术'] },
-      { bookmarkId: 'b2', url: 'https://github.com', title: 'GitHub', categoryPath: ['技术'] },
-      { bookmarkId: 'b3', url: 'https://www.bbc.com/news', title: '英国广播公司', categoryPath: ['技术'] },
-    ]);
+describe('CategoryView · 分类切换与站点分组', () => {
+  it('点击分类目录切换到单分类视图，并按二级站点分段', async () => {
     const user = userEvent.setup();
-    renderView(SEARCH_BOOKMARKS, SEARCH_TAGS);
-    // Scope the click to the sticky tab bar so we hit the tab pill, not the
-    // CategoryBlock "技术" button that also exists on the 全部 tab.
-    const tabBar = screen.getByRole('button', { name: '全部' }).closest('div') as HTMLElement;
-    await user.click(within(tabBar).getByRole('button', { name: '技术' }));
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-    // Sanity: on a single category all three tiles show, plus the HotRanking rail (3 links).
-    expect(screen.getByText('常用站点')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    await user.click(within(rail()).getByRole('button', { name: /技术/ }));
+
+    expect(screen.getByRole('heading', { level: 2, name: '技术' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'GitHub' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: '其他' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('在「技术」中搜索')).toBeInTheDocument();
+    // 2 GitHub items + 1 direct item.
+    expect(screen.getAllByRole('link')).toHaveLength(3);
+  });
+
+  it('「全部」视图中的「查看」按钮可进入对应分类', async () => {
+    const user = userEvent.setup();
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
+
+    await user.click(screen.getByRole('button', { name: '查看「设计」分类' }));
+
+    expect(screen.getByRole('heading', { level: 2, name: '设计' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Figma' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('在「设计」中搜索')).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});
+
+describe('CategoryView · 分类内搜索', () => {
+  async function openTechTab() {
+    setPlacements();
+    const user = userEvent.setup();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
+    await user.click(within(rail()).getByRole('button', { name: /技术/ }));
     return user;
   }
 
-  it('输入关键词只保留命中的书签（标题 / 网址 / 域名）', async () => {
+  it('按标题 / 网址 / 域名过滤且不区分大小写', async () => {
     const user = await openTechTab();
+    const search = screen.getByPlaceholderText('在「技术」中搜索');
 
-    // Matches by title.
-    await user.type(screen.getByPlaceholderText('在当前分类内搜索'), 'github');
-    expect(screen.getByText('常用站点')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(4); // 3 hot + 1 filtered
-    expect(screen.queryByText(/没有匹配/)).not.toBeInTheDocument();
-
-    // Matches by url/host even when the needle is absent from the title.
-    await user.clear(screen.getByPlaceholderText('在当前分类内搜索'));
-    await user.type(screen.getByPlaceholderText('在当前分类内搜索'), 'bbc');
-    expect(screen.getByText('常用站点')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(4);
-  });
-
-  it('搜索不区分大小写', async () => {
-    const user = await openTechTab();
-
-    await user.type(screen.getByPlaceholderText('在当前分类内搜索'), 'EXAMPLE');
-    expect(screen.getByText('常用站点')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(4);
-    expect(screen.queryByText(/没有匹配/)).not.toBeInTheDocument();
-  });
-
-  it('无匹配时显示空状态文案并隐藏区块', async () => {
-    const user = await openTechTab();
-
-    await user.type(screen.getByPlaceholderText('在当前分类内搜索'), 'zzzzz');
-    // The "常用站点" block renders nothing (returns null) when filtered to zero.
-    expect(screen.queryByText('常用站点')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(3); // only HotRanking remains
-    expect(screen.getByText('没有匹配「zzzzz」的书签，换个关键词试试。')).toBeInTheDocument();
-  });
-
-  it('清空搜索恢复全部书签', async () => {
-    const user = await openTechTab();
-
-    const search = screen.getByPlaceholderText('在当前分类内搜索');
-    await user.type(search, 'example');
-    expect(screen.getAllByRole('link')).toHaveLength(4);
+    await user.type(search, 'github');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveTextContent('GitHub');
 
     await user.clear(search);
-    // Empty query => filterItems returns the list untouched.
-    expect(screen.getByText('常用站点')).toBeInTheDocument();
-    expect(screen.getAllByRole('link')).toHaveLength(6);
+    await user.type(search, 'EXAMPLE');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveTextContent('Example Site');
+
+    // host/url «bbc» is searchable even though the title is Chinese.
+    await user.clear(search);
+    await user.type(search, 'bbc');
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link')).toHaveTextContent('英国广播公司');
+  });
+
+  it('无匹配时显示空状态文案，清空后恢复全部', async () => {
+    const user = await openTechTab();
+    const search = screen.getByPlaceholderText('在「技术」中搜索');
+
+    await user.type(search, 'zzzzz');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('没有匹配「zzzzz」的书签，换个关键词试试。')).toBeInTheDocument();
+
+    await user.clear(search);
+    expect(screen.getAllByRole('link')).toHaveLength(3);
   });
 });
 
-describe('CategoryView · 常用区固定 (pickQuickAccess / load·savePinnedIds)', () => {
-  const QA_BOOKMARKS: Bookmark[] = [
-    { ...MOCK_BOOKMARK, id: 'b-a', title: 'Alpha', url: 'https://alpha.com', visitCount: 10 },
-    { ...MOCK_BOOKMARK, id: 'b-b', title: 'Bravo', url: 'https://bravo.com', visitCount: 30 },
-    { ...MOCK_BOOKMARK, id: 'b-c', title: 'Charlie', url: 'https://charlie.com', visitCount: 5 },
-  ];
-
-  function qaSection() {
-    // The QuickAccess strip is a <section> headed by 「常用 / 最近访问」.
-    return screen.getByRole('heading', { name: '常用 / 最近访问' }).closest('section') as HTMLElement;
-  }
-
-  function qaLinks() {
-    return within(qaSection()).getAllByRole('link');
-  }
-
-  it('未固定时按访问频次降序排列', () => {
-    renderView(QA_BOOKMARKS);
-    const links = qaLinks();
-    expect(links).toHaveLength(3);
-    expect(links[0]).toHaveTextContent('Bravo'); // 30 visits
-    expect(links[1]).toHaveTextContent('Alpha'); // 10 visits
-    expect(links[2]).toHaveTextContent('Charlie'); // 5 visits
-  });
-
-  it('点击固定后该固定项置顶并写入 localStorage', async () => {
+describe('CategoryView · 全部视图搜索', () => {
+  it('跨分类过滤并隐藏无命中的分类', async () => {
     const user = userEvent.setup();
-    renderView(QA_BOOKMARKS);
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-    // Pin the lowest-visited item.
-    await user.click(screen.getByRole('button', { name: '固定 Charlie' }));
+    await user.type(screen.getByPlaceholderText('搜索全部书签'), 'github');
 
-    const links = qaLinks();
-    expect(links).toHaveLength(3);
-    expect(links[0]).toHaveTextContent('Charlie'); // now pinned to the top
+    expect(screen.getByRole('status')).toHaveTextContent('找到 1 条匹配书签');
+    expect(screen.getByRole('heading', { level: 2, name: '技术' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: '设计' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
 
-    // Persisted, and the toggle label flips to unpin.
-    expect(localStorage.getItem('tagnest.pinnedQuickAccess')).toBe(JSON.stringify(['b-c']));
-    expect(screen.getByRole('button', { name: '取消固定 Charlie' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '固定 Charlie' })).not.toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText('搜索全部书签'));
+    expect(screen.getByRole('heading', { level: 2, name: '设计' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
   });
 
-  it('固定项超出 QUICK_LIMIT 仍全部显示，且初始从 localStorage 读取固定顺序', () => {
-    // Seed 9 pinned ids ( > QUICK_LIMIT of 8 ) before mount.
-    const ids = Array.from({ length: 9 }, (_, i) => `b-${i}`);
-    localStorage.setItem('tagnest.pinnedQuickAccess', JSON.stringify(ids));
+  it('无匹配时显示提示', async () => {
+    const user = userEvent.setup();
+    setPlacements();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-    const bookmarks: Bookmark[] = ids.map((id, i) => ({
-      ...MOCK_BOOKMARK,
-      id,
-      title: `Site ${i}`,
-      url: `https://site-${i}.com`,
-      visitCount: 0,
-    }));
-    renderView(bookmarks);
+    await user.type(screen.getByPlaceholderText('搜索全部书签'), 'nomatch');
+    expect(screen.getByText('没有匹配「nomatch」的书签，换个关键词试试。')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+});
 
-    const links = qaLinks();
-    expect(links).toHaveLength(9); // every pinned bookmark is shown despite exceeding the limit
+describe('CategoryView · 未分类与整理入口', () => {
+  it('未分类分组展示整理引导，点击「立即整理」进入分类整理', async () => {
+    const user = userEvent.setup();
+    // No writeback placements → every bookmark lands in 未分类.
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
 
-    // Pinned order is preserved from localStorage.
-    expect(links[0]).toHaveTextContent('Site 0');
-    expect(links[8]).toHaveTextContent('Site 8');
+    expect(screen.getByRole('heading', { level: 2, name: '未分类' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: /未分类/ })).toHaveTextContent('4');
 
-    // All toggles read as already-pinned.
-    expect(screen.getByRole('button', { name: '取消固定 Site 0' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '立即整理' }));
+    expect(screen.getByText('ORGANIZE_PAGE')).toBeInTheDocument();
+  });
+
+  it('打开未分类分类时显示引导说明，并按站点自动分桶', async () => {
+    const user = userEvent.setup();
+    renderView(CATEGORIZED_BOOKMARKS, CATEGORY_TAGS);
+
+    await user.click(within(rail()).getByRole('button', { name: /未分类/ }));
+
+    expect(
+      screen.getByText(/这些书签还没有主分类。运行一次「精确分类」/),
+    ).toBeInTheDocument();
+    // Untagged bookmarks derive the same deterministic site folder label.
+    expect(screen.getByRole('heading', { level: 3, name: 'GitHub' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(4);
+  });
+
+  it('同一站点的未分类书签归入同一个站点分组', async () => {
+    const user = userEvent.setup();
+    const bookmarks = [
+      bookmark({ id: 'g1', url: 'https://github.com/a', title: 'Repo A' }),
+      bookmark({ id: 'g2', url: 'https://github.com/b', title: 'Repo B' }),
+      bookmark({ id: 'x1', url: 'https://example.com', title: 'Example' }),
+    ];
+    renderView(bookmarks, []);
+    await user.click(within(rail()).getByRole('button', { name: /未分类/ }));
+
+    const ghSection = screen.getByRole('heading', { level: 3, name: 'GitHub' }).closest('section')!;
+    expect(within(ghSection).getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('没有任何书签时显示空状态', async () => {
+    const user = userEvent.setup();
+    renderView([], []);
+
+    expect(screen.getByRole('heading', { level: 2, name: '还没有可浏览的分类' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '立即整理' }));
+    expect(screen.getByText('ORGANIZE_PAGE')).toBeInTheDocument();
+  });
+});
+
+describe('CategoryView · 分段展开', () => {
+  it('每段最多展示 18 个磁贴，可展开其余并收起', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 20 }, (_, i) =>
+      bookmark({ id: `b-${i}`, url: `https://site-${i}.example.com`, title: `Site ${i}` }),
+    );
+    renderView(many, []);
+
+    expect(screen.getAllByRole('link')).toHaveLength(18);
+    const more = screen.getByRole('button', { name: '展开其余 2 个' });
+    await user.click(more);
+    expect(screen.getAllByRole('link')).toHaveLength(20);
+
+    await user.click(screen.getByRole('button', { name: '收起' }));
+    expect(screen.getAllByRole('link')).toHaveLength(18);
   });
 });

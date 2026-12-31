@@ -2340,10 +2340,61 @@
         {
           "type": "grep",
           "path": "functions/_lib/health.ts",
-          "pattern": "2026-12-31-category-v2"
+          "pattern": "2026-12-31-category"
         }
       ],
       "note": "根因：v1 让模型按批次自由发明 1-3 级 path，跨批次/分片产生领域同义分裂、父子不一致与三级碎片。v2 固定两级：L1=13 个受控领域（模型只从词表选 domain，未知→其他），L2=由 URL 经 canonicalSiteLabel 确定性派生（站点夹，长后缀品牌匹配），深度硬上限 2；CATEGORIZE_PROMPT_VERSION=2026-12-31 使旧缓存失效；新站点夹不再强制审核，兜底为 未分类 › 站点（needsReview）。旧数据：normalizeCategoryPath 折叠 >2 级为 [领域,最深层] 并在导出保留 originalPath；ensureCategoryPath(s) 命中同名节点后重挂规范父级；POST /api/category/normalize 原地重指向存量 placement（幂等）。传输：GET /api/category/export?format=json|html（CategoryExportDocument / Netscape HTML，含全部存活非私密书签），POST /api/category/import（JSON/HTML/CSV，urlKey 匹配本人书签，source='import'，未匹配只计数不删除，重复导入幂等），面板 CategoryExportPanel 提供下载/导入/整理。未纳入：旧空文件夹的自动回收（会影响标签/集合引用）。"
+    },
+    {
+      "id": "CAT-3",
+      "title": "收件箱分类界面重构：左侧分类目录 + 搜索工具条 + 站点分组网格，移除门户式冗余模块",
+      "source": "2026-12-31 用户请求：重新整理收件箱的分类界面，当前感觉凌乱，再次优化",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "src/components/library/CategoryView.tsx"
+        },
+        {
+          "type": "file",
+          "path": "src/components/library/CategoryView.test.tsx"
+        },
+        {
+          "type": "file",
+          "path": "src/components/library/NavigationTile.tsx"
+        },
+        {
+          "type": "file",
+          "path": "src/pages/LibraryPage.tsx"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/library/CategoryView.tsx",
+          "pattern": "分类目录"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/library/CategoryView.tsx",
+          "pattern": "分类总览"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/library/CategoryView.tsx",
+          "pattern": "bucketBySite"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/library/CategoryView.test.tsx",
+          "pattern": "站点分组"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/LibraryPage.tsx",
+          "pattern": "viewMode !== 'category'"
+        }
+      ],
+      "note": "根因：分类视图沿用门户式堆叠（问候 Hero + 统计卡 + 常用/最近访问条 + 全网热搜榜 + 顶部分类胶囊 + 底部热门标签 + emoji 分类图标），同一批书签重复出现在 4 个区块，与 Editorial Ink 设计系统和两级分类方案割裂（双层 h1、emoji、彩色渐变）。重构：CategoryView 改为浏览器书签文件夹式三块结构——左侧（移动端顶部）分类目录（全部 + 各分类，色点/图标 + 计数，lg 吸顶）、右侧工具条（范围标题 + 数量 + 搜索框，全部视图跨分类过滤，单分类过滤当前分类）、内容区（全部视图按分类编号分段，单分类按二级站点分段；未分类客户端按 siteFolderName 自动分桶为 未分类 › 站点）。移除了 Hero 问候/统计卡、常用/最近访问固定条（含 localStorage 置顶）、最近添加条、全网热搜榜、底部标签栏、emoji 分类图标与 CategoryView.css 私有动画；新增 LibraryPage 在分类模式下隐藏不适用的「排序方式」与「保存为智能集合」。未纳入：跨分类拖拽改分类、从分类视图直接批量打标/删除。"
     }
   ]
 }

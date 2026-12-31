@@ -394,14 +394,16 @@ export function LibraryPage() {
             {isPlaceholderData ? <Spinner size={12} /> : total}
           </span>
         )}
-        <Select
-          aria-label="排序方式"
-          size="sm"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as BookmarkSort)}
-          options={SORT_OPTIONS}
-          containerClassName="w-32"
-        />
+        {viewMode !== 'category' && (
+          <Select
+            aria-label="排序方式"
+            size="sm"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as BookmarkSort)}
+            options={SORT_OPTIONS}
+            containerClassName="w-32"
+          />
+        )}
         <SegmentedControl
           label="视图密度"
           size="sm"
@@ -409,7 +411,7 @@ export function LibraryPage() {
           onChange={setViewMode}
           segments={VIEW_SEGMENTS}
         />
-        {!isLoading && (
+        {!isLoading && viewMode !== 'category' && (
           <Button
             variant="ghost"
             size="sm"
