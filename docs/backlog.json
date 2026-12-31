@@ -1796,19 +1796,9 @@
       "title": "engine.ts 跨分片 L2/L3 去重：写回处归并到 canonicalSiteLabel",
       "source": "docs/ai-content-organize-review.md D2（P0）",
       "priority": "P1",
-      "status": "done",
-      "evidence": [
-        {
-          "type": "grep",
-          "path": "functions/_lib/ai/engine.ts",
-          "pattern": "canonicalSiteLabel"
-        },
-        {
-          "type": "grep",
-          "path": "functions/_lib/ai/engine.ts",
-          "pattern": "Plan A \\(D2\\)"
-        }
-      ]
+      "status": "superseded",
+      "evidence": [],
+      "note": "2026-12-31 分类方案 v2（CAT-2）取代该做法：不再在写回处对模型自造的 L2/L3 做 canonicalSiteLabel 归并，而是固定两级（L1 受控 13 领域 + L2 由 URL 经 canonicalSiteLabel 确定性派生），跨分片一致性由结构本身保证。"
     },
     {
       "id": "AI-ORG-3",
@@ -1819,19 +1809,20 @@
       "evidence": [
         {
           "type": "grep",
-          "path": "src/lib/category-export.ts",
+          "path": "shared/categoryExport.ts",
           "pattern": "PERSONAL_TOOLBAR_FOLDER"
         },
         {
           "type": "grep",
-          "path": "src/lib/category-export.ts",
+          "path": "shared/categoryExport.ts",
           "pattern": "canonicalSiteLabel"
         },
         {
           "type": "test",
           "name": "export-format"
         }
-      ]
+      ],
+      "note": "导出序列化 2026-12-31 迁至 shared/categoryExport.ts（src/lib/category-export.ts 为浏览器 façade，仅保留 downloadBlob / saveBlobFile）；证据路径随迁移更新。"
     },
     {
       "id": "AI-ADULT-1",
@@ -2196,16 +2187,56 @@
       "priority": "P1",
       "status": "done",
       "evidence": [
-        { "type": "grep", "path": "src/lib/api.ts", "pattern": "refreshSession" },
-        { "type": "grep", "path": "functions/api/bookmarks/sync-push.ts", "pattern": "private_bookmark" },
-        { "type": "grep", "path": "src/hooks/queries/organize.ts", "pattern": "sawFinalizing" },
-        { "type": "grep", "path": "functions/_lib/db.ts", "pattern": "SIMILAR_POOL_LIMIT" },
-        { "type": "grep", "path": "functions/_lib/ai/billing.ts", "pattern": "balance >= \\?" },
-        { "type": "grep", "path": "functions/api/export.ts", "pattern": "pagedStream" },
-        { "type": "grep", "path": "functions/_lib/feed.ts", "pattern": "readTextLimited" },
-        { "type": "grep", "path": "functions/api/tags/merge.ts", "pattern": "queryInChunks" },
-        { "type": "grep", "path": "functions/api/import/commit.ts", "pattern": "导入会话已处理" },
-        { "type": "grep", "path": "functions/api/snapshots/[key].ts", "pattern": "max-age=86400" }
+        {
+          "type": "grep",
+          "path": "src/lib/api.ts",
+          "pattern": "refreshSession"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/bookmarks/sync-push.ts",
+          "pattern": "private_bookmark"
+        },
+        {
+          "type": "grep",
+          "path": "src/hooks/queries/organize.ts",
+          "pattern": "sawFinalizing"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/db.ts",
+          "pattern": "SIMILAR_POOL_LIMIT"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/billing.ts",
+          "pattern": "balance >= \\?"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/export.ts",
+          "pattern": "pagedStream"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/feed.ts",
+          "pattern": "readTextLimited"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/tags/merge.ts",
+          "pattern": "queryInChunks"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/import/commit.ts",
+          "pattern": "导入会话已处理"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/snapshots/[key].ts",
+          "pattern": "max-age=86400"
+        }
       ],
       "note": "P1：api.ts 401 单飞刷新并重试一次（request/requestNdjson/downloadBlob），15 分钟过期不再直接登出；sync-push 跳过 is_private/私密标签书签并上报 private_bookmark，delete 同样加隐私边界，LWW 跳过时不再 bump updated_at；organize 以 sawFinalizing 标记 + workers 结束后 GET 复核决定 /finalize。P2：保险库化清空 snapshot 列并删 R2 对象、快照缓存 1 年改 1 天；runList 仅首页 COUNT、similarBookmarks 池上限 5000；attachTags 与 /api/tags 计数套 PRIVATE_BOOKMARK_CLAUSE；分享密码复用 auth_attempts 限流并校验最少 6 位；tags/merge 源标签查询分片；import commit 开始即原子消费 staging、计数按实际提交结果；feed 手动跟随重定向逐跳 SSRF 校验 + 5MB 响应上限；consumeAiCredit 改 CAS 条件扣减并记真实扣减量；bookmarks/[id] 拒绝写保险库/私密标签行；Feeds/CollectionDetail/AiSection/ApiKeysSection 补 QueryErrorState。P3：Functions CSP 与 _headers 对齐、last_used_at 每小时最多写一次、settings 布尔严格判定、export 三格式改分页背压流、import 日志走 logger。未纳入本轮：巨型文件拆分与 collect.ts 批量化（需单独排期）。"
     },
@@ -2216,12 +2247,103 @@
       "priority": "P2",
       "status": "done",
       "evidence": [
-        { "type": "grep", "path": "functions/_lib/health.ts", "pattern": "CF_PAGES_COMMIT_SHA" },
-        { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "线上构建" },
-        { "type": "grep", "path": "src/pages/settings/AboutSection.tsx", "pattern": "github.com/tideleap/tagnest" },
-        { "type": "grep", "path": "vite.config.ts", "pattern": "__APP_COMMIT__" }
+        {
+          "type": "grep",
+          "path": "functions/_lib/health.ts",
+          "pattern": "CF_PAGES_COMMIT_SHA"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.tsx",
+          "pattern": "线上构建"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.tsx",
+          "pattern": "github.com/tideleap/tagnest"
+        },
+        {
+          "type": "grep",
+          "path": "vite.config.ts",
+          "pattern": "__APP_COMMIT__"
+        }
       ],
       "note": "/api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，wrangler 部署时自动附带 git 提交元数据）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。"
+    },
+    {
+      "id": "CAT-2",
+      "title": "分类方案 v2：固定两级（领域 › 站点）+ 受控领域词表 + 导入导出与旧数据整理",
+      "source": "2026-12-31 用户请求：重新优化 AI 整理结果的逻辑结构，改为浏览器书签式分类并支持结构化导入导出",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "shared/categoryScheme.ts"
+        },
+        {
+          "type": "file",
+          "path": "shared/categoryExport.ts"
+        },
+        {
+          "type": "file",
+          "path": "functions/_lib/category-transfer.ts"
+        },
+        {
+          "type": "file",
+          "path": "functions/api/category/export.ts"
+        },
+        {
+          "type": "file",
+          "path": "functions/api/category/import.ts"
+        },
+        {
+          "type": "file",
+          "path": "functions/api/category/normalize.ts"
+        },
+        {
+          "type": "file",
+          "path": "docs/CATEGORY-SCHEME.md"
+        },
+        {
+          "type": "test",
+          "name": "category-scheme"
+        },
+        {
+          "type": "test",
+          "name": "category-transfer"
+        },
+        {
+          "type": "test",
+          "name": "category-transfer-api"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/prompt.ts",
+          "pattern": "可选领域"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/store.ts",
+          "pattern": "ensureCategoryPaths"
+        },
+        {
+          "type": "grep",
+          "path": "shared/siteLabel.ts",
+          "pattern": "微信公众号"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/CategoryExportPanel.tsx",
+          "pattern": "导入分类文件"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/health.ts",
+          "pattern": "2026-12-31-category-v2"
+        }
+      ],
+      "note": "根因：v1 让模型按批次自由发明 1-3 级 path，跨批次/分片产生领域同义分裂、父子不一致与三级碎片。v2 固定两级：L1=13 个受控领域（模型只从词表选 domain，未知→其他），L2=由 URL 经 canonicalSiteLabel 确定性派生（站点夹，长后缀品牌匹配），深度硬上限 2；CATEGORIZE_PROMPT_VERSION=2026-12-31 使旧缓存失效；新站点夹不再强制审核，兜底为 未分类 › 站点（needsReview）。旧数据：normalizeCategoryPath 折叠 >2 级为 [领域,最深层] 并在导出保留 originalPath；ensureCategoryPath(s) 命中同名节点后重挂规范父级；POST /api/category/normalize 原地重指向存量 placement（幂等）。传输：GET /api/category/export?format=json|html（CategoryExportDocument / Netscape HTML，含全部存活非私密书签），POST /api/category/import（JSON/HTML/CSV，urlKey 匹配本人书签，source='import'，未匹配只计数不删除，重复导入幂等），面板 CategoryExportPanel 提供下载/导入/整理。未纳入：旧空文件夹的自动回收（会影响标签/集合引用）。"
     }
   ]
 }

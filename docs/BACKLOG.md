@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 112 条（其中 2 条为跨文档别名），独立需求 110 项：✅ done 105 ／ ➖ superseded 3 ／ ⏸ blocked-external 2
+> 登记 113 条（其中 2 条为跨文档别名），独立需求 111 项：✅ done 105 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -221,8 +221,8 @@ npm run backlog:write   # 重新生成下方状态表
 | `CS-P6-B5` | innerHTML 安全化：共享 dom.js（el/clear/escapeHtml）+ 消除全部 UNSAFE_VAR_ASSIGNMENT + DOM 安全护栏测试 | P2 | ✅ done | 6/6 |  |
 | `AI-PERF-1` | AI整理超时治理：分区单次批量调用 + 22s墙钟护栏（方案A） | P0 | ✅ done | 3/3 |  |
 | `AI-ORG-1` | 站点命名单一真源 shared/siteLabel.ts（canonicalSiteLabel） | P1 | ✅ done | 3/3 |  |
-| `AI-ORG-2` | engine.ts 跨分片 L2/L3 去重：写回处归并到 canonicalSiteLabel | P1 | ✅ done | 2/2 |  |
-| `AI-ORG-3` | 导出格式修正：PERSONAL_TOOLBAR_FOLDER/品牌标题兜底/确定性排序 | P1 | ✅ done | 3/3 |  |
+| `AI-ORG-2` | engine.ts 跨分片 L2/L3 去重：写回处归并到 canonicalSiteLabel | P1 | ➖ superseded | 人工核验 | 2026-12-31 分类方案 v2（CAT-2）取代该做法：不再在写回处对模型自造的 L2/L3 做 canonicalSiteLabel 归并，而是固定两级（L1 受控 13 领域 + L2 由 URL 经 canonicalSiteLabel 确定性派生），跨分片一致性由结构本身保证。 |
+| `AI-ORG-3` | 导出格式修正：PERSONAL_TOOLBAR_FOLDER/品牌标题兜底/确定性排序 | P1 | ✅ done | 3/3 | 导出序列化 2026-12-31 迁至 shared/categoryExport.ts（src/lib/category-export.ts 为浏览器 façade，仅保留 downloadBlob / saveBlobFile）；证据路径随迁移更新。 |
 | `AI-ADULT-1` | 成人内容隔离 + 模型韧性：确定性隔离归档、提示词安全框架、空响应原文透出 | P0 | ✅ done | 9/9 |  |
 | `AI-EMPTYTAG-1` | 零可用标签修复与透出：修复回合对空标签触发、tagGroup 透传模型原文、静默空诊断强化 | P0 | ✅ done | 5/5 |  |
 | `AI-EMPTYTAG-2` | 纯摘要配置下空标签修复失败时保留 summary（当前随 items:[] 一并丢弃） | P2 | ✅ done | 4/4 | 2026-08-31 收口：callTagWithRetryAndRepair 以 wantTags=autoTag 门控修复/告警（纯摘要模式不触发修复轮、summary 落库），tagGroup 仅在至少 1 书签获标签时抑制空标签告警。回归测试见 tests/engine.test.ts 的 EMPTYTAG-2 describe。 |
@@ -236,6 +236,7 @@ npm run backlog:write   # 重新生成下方状态表
 | `UX-5` | Editorial Ink 视觉升级：纸感表面、发丝线、中文衬线展示字与单一靛蓝强调色 | P2 | ✅ done | 5/5 | 展示字体 Space Grotesk → Bricolage Grotesque（变量 600–800），新增 Noto Serif SC 600 + JetBrains Mono 400/500；.atelier-serif 加 font-synthesis:none 让拉丁走 Instrument Serif 真斜体、中文保持正体宋体；.atelier-display 行高 0.94→1.04（CJK 不再拥挤）。新增 --paper-edge 内高光并折进 shadow-raised/float/overlay/modal，新增 .surface-paper 纸感渐变；仪表盘移除 8 色 TILE 彩虹方块改用单一品牌强调 + 语义 soft/ink 配色；内联 SVG 图标改 Lucide（Archive / TriangleAlert）；.atelier-eyebrow/.atelier-index 移入 @layer components 以便 text-* 覆盖；Field 的 w-* 覆盖 w-full 修复页头排序下拉被拉满宽。 |
 | `AUDIT-1` | 全功能审查修复：会话静默续期、同步隐私边界、AI 收尾竞态与 P2/P3 加固 | P1 | ✅ done | 10/10 | P1：api.ts 401 单飞刷新并重试一次（request/requestNdjson/downloadBlob），15 分钟过期不再直接登出；sync-push 跳过 is_private/私密标签书签并上报 private_bookmark，delete 同样加隐私边界，LWW 跳过时不再 bump updated_at；organize 以 sawFinalizing 标记 + workers 结束后 GET 复核决定 /finalize。P2：保险库化清空 snapshot 列并删 R2 对象、快照缓存 1 年改 1 天；runList 仅首页 COUNT、similarBookmarks 池上限 5000；attachTags 与 /api/tags 计数套 PRIVATE_BOOKMARK_CLAUSE；分享密码复用 auth_attempts 限流并校验最少 6 位；tags/merge 源标签查询分片；import commit 开始即原子消费 staging、计数按实际提交结果；feed 手动跟随重定向逐跳 SSRF 校验 + 5MB 响应上限；consumeAiCredit 改 CAS 条件扣减并记真实扣减量；bookmarks/[id] 拒绝写保险库/私密标签行；Feeds/CollectionDetail/AiSection/ApiKeysSection 补 QueryErrorState。P3：Functions CSP 与 _headers 对齐、last_used_at 每小时最多写一次、settings 布尔严格判定、export 三格式改分页背压流、import 日志走 logger。未纳入本轮：巨型文件拆分与 collect.ts 批量化（需单独排期）。 |
 | `VER-1` | 设置 → 关于 TagNest 展示线上构建版本与 GitHub 提交 | P2 | ✅ done | 4/4 | /api/health 增加 commit/branch（取 Cloudflare Pages 运行时 CF_PAGES_COMMIT_SHA/CF_PAGES_BRANCH，wrangler 部署时自动附带 git 提交元数据）；Vite 构建注入 __APP_VERSION__/__APP_COMMIT__；AboutSection 用 useAppHealth 展示版本、线上构建标记、GitHub 提交短 SHA（链到 /commit/<sha>，缺失时回退到打包时提交）与仓库链接；BUILD_VERSION → 2026-12-31-about-version。 |
+| `CAT-2` | 分类方案 v2：固定两级（领域 › 站点）+ 受控领域词表 + 导入导出与旧数据整理 | P1 | ✅ done | 15/15 | 根因：v1 让模型按批次自由发明 1-3 级 path，跨批次/分片产生领域同义分裂、父子不一致与三级碎片。v2 固定两级：L1=13 个受控领域（模型只从词表选 domain，未知→其他），L2=由 URL 经 canonicalSiteLabel 确定性派生（站点夹，长后缀品牌匹配），深度硬上限 2；CATEGORIZE_PROMPT_VERSION=2026-12-31 使旧缓存失效；新站点夹不再强制审核，兜底为 未分类 › 站点（needsReview）。旧数据：normalizeCategoryPath 折叠 >2 级为 [领域,最深层] 并在导出保留 originalPath；ensureCategoryPath(s) 命中同名节点后重挂规范父级；POST /api/category/normalize 原地重指向存量 placement（幂等）。传输：GET /api/category/export?format=json|html（CategoryExportDocument / Netscape HTML，含全部存活非私密书签），POST /api/category/import（JSON/HTML/CSV，urlKey 匹配本人书签，source='import'，未匹配只计数不删除，重复导入幂等），面板 CategoryExportPanel 提供下载/导入/整理。未纳入：旧空文件夹的自动回收（会影响标签/集合引用）。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

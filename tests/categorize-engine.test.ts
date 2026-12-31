@@ -45,11 +45,10 @@ const MODEL_JSON = JSON.stringify({
   results: [
     {
       i: 1,
-      category: '开发技术',
-      subcategory: '前端开发',
+      domain: '开发技术',
       confidence: 0.9,
       reason: 'React 官方教程',
-      isNew: false,
+      needsReview: false,
     },
   ],
 });
@@ -75,7 +74,7 @@ describe('categorizeBookmarks — basics', () => {
     expect(out.engine).toBe('fallback');
     expect(out.uncovered).toBe(1);
     expect(out.modelError).toContain('域名派生兜底');
-    expect(out.results[0].category?.path).toEqual(['GitHub']);
+    expect(out.results[0].category?.path).toEqual(['未分类', 'GitHub']);
     // C1-5: fallback results are forced into the review queue.
     expect(out.results[0].category?.needsReview).toBe(true);
     expect(out.results[0].category?.source).toBe('fallback');
@@ -90,7 +89,7 @@ describe('categorizeBookmarks — basics', () => {
     expect(out.uncategorized).toBe(1);
   });
 
-  it('produces exactly one tree-anchored placement from the model', async () => {
+  it('derives the level-2 site folder from the URL (领域 › 站点)', async () => {
     mockedCall.mockResolvedValue({ ok: true, text: MODEL_JSON });
     const out = await categorizeBookmarks(
       [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
@@ -100,18 +99,35 @@ describe('categorizeBookmarks — basics', () => {
     expect(out.uncovered).toBe(0);
     expect(out.uncategorized).toBe(0);
     const cat = out.results[0].category;
-    expect(cat?.path).toEqual(['开发技术', '前端开发']);
-    expect(cat?.tagId).toBe('fe');
-    expect(cat?.isNew).toBe(false);
+    expect(cat?.path).toEqual(['开发技术', 'React']);
+    // React is not an existing node yet → new site folder, but new site
+    // folders are normal in the browser-folder scheme (no forced review).
+    expect(cat?.tagId).toBeNull();
+    expect(cat?.isNew).toBe(true);
+    expect(cat?.needsReview).toBe(false);
     expect(cat?.source).toBe('model');
     expect(cat?.reason).toBe('React 官方教程');
   });
 
-  it('flags a brand-new category as isNew and routes it to review (C1-3)', async () => {
+  it('reuses an existing site node when the vocabulary already has it', async () => {
+    const withReact = buildVocabulary([
+      { name: '开发技术', id: 'dev', aliases: [], count: 30 },
+      { name: 'React', id: 'react', aliases: [], count: 12, parentId: 'dev' },
+    ]);
+    mockedCall.mockResolvedValue({ ok: true, text: MODEL_JSON });
+    const out = await categorizeBookmarks(
+      [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
+      { vocab: withReact, config: modelConfig },
+    );
+    const cat = out.results[0].category;
+    expect(cat?.path).toEqual(['开发技术', 'React']);
+    expect(cat?.tagId).toBe('react');
+    expect(cat?.isNew).toBe(false);
+  });
+
+  it('maps an unknown domain onto 其他 and derives the site folder', async () => {
     const json = JSON.stringify({
-      results: [
-        { i: 1, category: '量子计算', subcategory: null, confidence: 0.85, reason: '量子主题', isNew: true },
-      ],
+      results: [{ i: 1, domain: '量子计算', confidence: 0.85, reason: '量子主题' }],
     });
     mockedCall.mockResolvedValue({ ok: true, text: json });
     const out = await categorizeBookmarks(
@@ -119,9 +135,25 @@ describe('categorizeBookmarks — basics', () => {
       { vocab, config: modelConfig },
     );
     const cat = out.results[0].category;
-    expect(cat?.path).toEqual(['量子计算']);
+    expect(cat?.path).toEqual(['其他', 'Example']);
     expect(cat?.tagId).toBeNull();
     expect(cat?.isNew).toBe(true);
+    expect(cat?.needsReview).toBe(false);
+  });
+
+  it('routes a model-flagged uncertain placement to review', async () => {
+    const json = JSON.stringify({
+      results: [
+        { i: 1, domain: '开发技术', confidence: 0.55, reason: '不太确定', needsReview: true },
+      ],
+    });
+    mockedCall.mockResolvedValue({ ok: true, text: json });
+    const out = await categorizeBookmarks(
+      [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
+      { vocab, config: modelConfig },
+    );
+    const cat = out.results[0].category;
+    expect(cat?.path).toEqual(['开发技术', 'React']);
     expect(cat?.needsReview).toBe(true);
   });
 });
@@ -171,17 +203,17 @@ describe('normalizePlacement — tree anchoring (C1-3)', () => {
     expect(n?.isNew).toBe(true);
   });
 
-  it('keeps a three-level chain when each level nests under the previous', () => {
-    // 三级链：开发技术 > 前端开发 + 新建的 React（新节点之后不能再挂已有节点）。
+  it('caps a legacy chain at two levels (MAX_CATEGORY_DEPTH = 2)', () => {
+    // Scheme v2: depth is hard-capped at 领域 › 站点; deeper segments are dropped.
     const n = normalizePlacement({ path: ['开发技术', '前端开发', 'React'] }, vocab);
-    expect(n?.path).toEqual(['开发技术', '前端开发', 'React']);
-    expect(n?.leafTagId).toBeNull();
-    expect(n?.isNew).toBe(true);
+    expect(n?.path).toEqual(['开发技术', '前端开发']);
+    expect(n?.leafTagId).toBe('fe');
+    expect(n?.isNew).toBe(false);
   });
 
-  it('caps the path at three levels (MAX_CATEGORY_DEPTH)', () => {
+  it('caps the path at two levels (MAX_CATEGORY_DEPTH)', () => {
     const n = normalizePlacement({ path: ['开发技术', '前端开发', 'React', 'Hooks'] }, vocab);
-    expect(n?.path).toHaveLength(3);
+    expect(n?.path).toHaveLength(2);
   });
 });
 
@@ -195,15 +227,15 @@ describe('categorizeBookmarks — robustness (mirrors the tagging track)', () =>
     expect(out.fatal).toBe(true);
     expect(out.modelError).toContain('API Key');
     expect(out.engine).toBe('fallback');
-    expect(out.results[0].category?.path).toEqual(['GitHub']);
+    expect(out.results[0].category?.path).toEqual(['未分类', 'GitHub']);
   });
 
   it('re-sends only the missing bookmarks (precise compensation)', async () => {
     const onlyB1 = JSON.stringify({
-      results: [{ i: 1, category: '开发技术', subcategory: '前端开发', confidence: 0.9, reason: 'r' }],
+      results: [{ i: 1, domain: '开发技术', confidence: 0.9, reason: 'r' }],
     });
     const b2 = JSON.stringify({
-      results: [{ i: 1, category: '在线工具', subcategory: null, confidence: 0.9, reason: 'r' }],
+      results: [{ i: 1, domain: '效率办公', confidence: 0.9, reason: 'r' }],
     });
     mockedCall
       .mockResolvedValueOnce({ ok: true, text: onlyB1 })
@@ -219,13 +251,13 @@ describe('categorizeBookmarks — robustness (mirrors the tagging track)', () =>
 
     expect(mockedCall.mock.calls.length).toBe(2);
     expect(out.uncovered).toBe(0);
-    expect(out.results[0].category?.path).toEqual(['开发技术', '前端开发']);
-    expect(out.results[1].category?.path).toEqual(['在线工具']);
+    expect(out.results[0].category?.path).toEqual(['开发技术', 'React']);
+    expect(out.results[1].category?.path).toEqual(['效率办公', 'Figma']);
   });
 
   it('recovers a malformed response via the repair turn', async () => {
     const repaired = JSON.stringify({
-      results: [{ i: 1, category: '在线工具', subcategory: null, confidence: 0.9, reason: 'r' }],
+      results: [{ i: 1, domain: '设计创意', confidence: 0.9, reason: 'r' }],
     });
     mockedCall
       .mockResolvedValueOnce({ ok: true, text: '好的，这是分类结果：' })
@@ -237,7 +269,7 @@ describe('categorizeBookmarks — robustness (mirrors the tagging track)', () =>
     );
 
     expect(mockedCall.mock.calls.length).toBe(2);
-    expect(out.results[0].category?.path).toEqual(['在线工具']);
+    expect(out.results[0].category?.path).toEqual(['设计创意', 'Figma']);
   });
 
   it('degrades to the domain fallback on a permanently unparseable response', async () => {
@@ -248,7 +280,7 @@ describe('categorizeBookmarks — robustness (mirrors the tagging track)', () =>
     );
     expect(out.engine).toBe('fallback');
     expect(out.uncovered).toBe(1);
-    expect(out.results[0].category?.path).toEqual(['GitHub']);
+    expect(out.results[0].category?.path).toEqual(['未分类', 'GitHub']);
   });
 });
 
@@ -272,8 +304,8 @@ describe('categorizeBookmarks — category cache', () => {
 
   it('serves a cached placement without calling the model', async () => {
     const entry: CategoryCacheEntry = {
-      path: ['在线工具'],
-      category: '在线工具',
+      path: ['设计创意'],
+      category: '设计创意',
       subcategory: null,
       confidence: 0.9,
       reason: '缓存',
@@ -288,7 +320,7 @@ describe('categorizeBookmarks — category cache', () => {
     );
     expect(mockedCall).not.toHaveBeenCalled();
     expect(out.engine).toBe('model');
-    expect(out.results[0].category?.path).toEqual(['在线工具']);
+    expect(out.results[0].category?.path).toEqual(['设计创意', 'Figma']);
   });
 
   it('derives a path from a legacy two-field cache entry', async () => {
@@ -308,7 +340,8 @@ describe('categorizeBookmarks — category cache', () => {
       { vocab, config: modelConfig, categoryCache: cache },
     );
     expect(mockedCall).not.toHaveBeenCalled();
-    expect(out.results[0].category?.path).toEqual(['在线工具']);
+    // Legacy alias 「在线工具」 folds onto its canonical domain 效率办公.
+    expect(out.results[0].category?.path).toEqual(['效率办公', 'Figma']);
   });
 
   it('writes fresh placements back under the ai:cat namespace', async () => {
@@ -318,19 +351,21 @@ describe('categorizeBookmarks — category cache', () => {
       [{ id: 'b1', url: 'https://react.dev/learn', title: 'React 文档' }],
       { vocab, config: modelConfig, categoryCache: cache },
     );
-    expect(out.results[0].category?.path).toEqual(['开发技术', '前端开发']);
+    expect(out.results[0].category?.path).toEqual(['开发技术', 'React']);
     expect(cache.puts).toHaveLength(1);
     expect(cache.puts[0].key).toMatch(/^ai:cat:/);
+    // The cache stores the model's raw answer (the domain), not the derived path.
     expect(cache.puts[0].entry.category).toBe('开发技术');
+    expect(cache.puts[0].entry.path).toEqual(['开发技术']);
   });
 });
 
 describe('categorizeBookmarks — feedback memory (C1-6)', () => {
   it('drops a placement the user repeatedly rejected on that path', async () => {
     const feedback = buildFeedbackProfile([
-      { tagName: '开发技术 > 前端开发', action: 'rejected', domain: 'react.dev' },
-      { tagName: '开发技术 > 前端开发', action: 'rejected', domain: 'react.dev' },
-      { tagName: '开发技术 > 前端开发', action: 'rejected', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'rejected', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'rejected', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'rejected', domain: 'react.dev' },
     ]);
     mockedCall.mockResolvedValue({ ok: true, text: MODEL_JSON });
     const out = await categorizeBookmarks(
@@ -339,14 +374,14 @@ describe('categorizeBookmarks — feedback memory (C1-6)', () => {
     );
     // The rejected path is dropped; the domain fallback covers the bookmark.
     expect(out.results[0].category?.source).toBe('fallback');
-    expect(out.results[0].category?.path).toEqual(['React']);
+    expect(out.results[0].category?.path).toEqual(['未分类', 'React']);
   });
 
   it('boosts a placement the user repeatedly accepted', async () => {
     const feedback = buildFeedbackProfile([
-      { tagName: '开发技术 > 前端开发', action: 'accepted', domain: 'react.dev' },
-      { tagName: '开发技术 > 前端开发', action: 'accepted', domain: 'react.dev' },
-      { tagName: '开发技术 > 前端开发', action: 'accepted', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'accepted', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'accepted', domain: 'react.dev' },
+      { tagName: '开发技术 > React', action: 'accepted', domain: 'react.dev' },
     ]);
     mockedCall.mockResolvedValue({ ok: true, text: MODEL_JSON });
     const out = await categorizeBookmarks(
@@ -354,7 +389,7 @@ describe('categorizeBookmarks — feedback memory (C1-6)', () => {
       { vocab, config: modelConfig, feedback },
     );
     const cat = out.results[0].category;
-    expect(cat?.path).toEqual(['开发技术', '前端开发']);
+    expect(cat?.path).toEqual(['开发技术', 'React']);
     expect(cat?.feedbackBoosted).toBe(true);
   });
 });

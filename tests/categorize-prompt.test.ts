@@ -6,6 +6,7 @@ import {
 } from '../functions/_lib/ai/prompt';
 import { buildVocabulary } from '../functions/_lib/ai/taxonomy';
 import type { EnrichInput, Vocabulary } from '../functions/_lib/ai/types';
+import { CATEGORY_DOMAINS } from '../shared/categoryScheme';
 
 const vocab: Vocabulary = buildVocabulary([
   { name: '开发技术', id: 'dev', aliases: [], count: 30 },
@@ -27,13 +28,16 @@ const inputs: EnrichInput[] = [
 ];
 
 describe('buildCategorizePrompt — single-placement semantics (C1-1/C1-2)', () => {
-  it('demands exactly one placement per bookmark, not a tag list', () => {
+  it('demands exactly one level-1 domain per bookmark, not a tag list', () => {
     const prompt = buildCategorizePrompt(inputs, vocab);
     expect(prompt).toContain('有且只有一个归属');
     expect(prompt).toContain('这不是打标签');
-    // The schema carries the path-array single-placement shape.
-    expect(prompt).toContain('"path":["一级分类","二级分类","三级分类"]');
-    // No multi-tag schema may leak into the categorize prompt.
+    // Scheme v2 schema: the model picks one domain, never a path or tag list.
+    expect(prompt).toContain(
+      '"results":[{"i":1,"domain":"开发技术","confidence":0.9,"reason":"不超过24字的理由","needsReview":false}]',
+    );
+    expect(prompt).not.toContain('"path":[');
+    expect(prompt).not.toContain('"isNew"');
     expect(prompt).not.toContain('"tags":[');
   });
 
@@ -41,30 +45,49 @@ describe('buildCategorizePrompt — single-placement semantics (C1-1/C1-2)', () 
     const prompt = buildCategorizePrompt(inputs, vocab);
     expect(prompt).toContain('依据页面内容');
     expect(prompt).toContain('正文摘要');
+    expect(prompt).toContain('而不是依据书签上已有的标签');
     // The fetched excerpt is rendered for content-based classification.
     expect(prompt).toContain('components');
   });
 
-  it('presents the existing tree as the target structure (C1-3)', () => {
+  it('uses the fixed scheme v2 domain vocabulary and never injects the user tag tree', () => {
     const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('已有分类树');
-    expect(prompt).toContain('开发技术');
-    expect(prompt).toContain('前端开发');
-    // New nodes are allowed but must be flagged for review.
-    expect(prompt).toContain('isNew');
-    expect(prompt).toContain('优先归入已有节点');
+    expect(prompt).toContain('可选领域');
+    // Every canonical domain is listed with its description.
+    for (const domain of CATEGORY_DOMAINS) {
+      expect(prompt).toContain(`- ${domain.name}：${domain.description}`);
+    }
+    expect(prompt).toContain('domain 必须是「可选领域」里的原文');
+    // The user's old tag tree (前端开发 / 在线工具) must not leak into the prompt.
+    expect(prompt).not.toContain('已有分类树');
+    expect(prompt).not.toContain('前端开发');
+    expect(prompt).not.toContain('- 在线工具');
   });
 
-  it('falls back to bootstrap guidance when the tree is empty', () => {
-    const prompt = buildCategorizePrompt(inputs, buildVocabulary([]));
-    expect(prompt).toContain('还没有任何分类');
-    expect(prompt).toContain('≤10 个一级分类');
+  it('delegates the level-2 site folder to the engine (URL-derived)', () => {
+    const prompt = buildCategorizePrompt(inputs, vocab);
+    expect(prompt).toContain('第二级【站点】');
+    expect(prompt).toContain('系统会按网址自动生成站点文件夹');
+    expect(prompt).toContain('不要输出站点');
   });
 
-  it('includes few-shot examples with the path shape', () => {
+  it('routes uncertain bookmarks to 其他 instead of forcing a domain', () => {
+    const prompt = buildCategorizePrompt(inputs, vocab);
+    expect(prompt).toContain('拿不准时选「其他」');
+  });
+
+  it('keeps the content-safety and data-boundary framing', () => {
+    const prompt = buildCategorizePrompt(inputs, vocab);
+    expect(prompt).toContain('内容安全框架');
+    expect(prompt).toContain('数据边界');
+    expect(prompt).toContain('「<<<」与「>>>」之间');
+  });
+
+  it('includes few-shot examples with the domain (not path) shape', () => {
     const prompt = buildCategorizePrompt(inputs, vocab);
     expect(prompt).toContain('参考示例');
-    expect(prompt).toContain('开发技术 > 前端开发');
+    expect(prompt).toContain('领域：开发技术（React 官方教程）');
+    expect(prompt).toContain('领域：出行地图（地图与路线规划）');
   });
 
   it('accepts custom few-shot examples', () => {
@@ -73,63 +96,13 @@ describe('buildCategorizePrompt — single-placement semantics (C1-1/C1-2)', () 
         {
           title: '示例',
           url: 'https://example.com/',
-          category: '自定义分类',
-          subcategory: null,
+          domain: '自定义领域',
           reason: '测试',
         },
       ],
     });
-    expect(prompt).toContain('自定义分类');
-    expect(prompt).not.toContain('Figma — 在线协作设计工具');
-  });
-});
-
-describe('buildCategorizePrompt — two-level-first placement (2026-08-29 upgrade)', () => {
-  it('instructs a 领域 > 具体网站/产品 two-level placement as the default', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    // The core bias: two levels (领域 > 网站) is the norm, not three.
-    expect(prompt).toContain('归属路径以【两级为主】');
-    expect(prompt).toContain('一级是稳定、宽泛、可长期复用的【领域】');
-    expect(prompt).toContain('二级是该书签所属的具体【网站 / 产品 / 主题】');
-    // Explicit anti-instruction: do not force-fill three levels.
-    expect(prompt).toContain('绝大多数书签应归到「领域 > 网站」两级');
-    // The path schema guidance recommends the two-segment shape.
-    expect(prompt).toContain('["领域","具体网站/产品"]');
-    // Level 2 must name the concrete site so the user knows what it is.
-    expect(prompt).toContain('看到名字就知道是哪个站点');
-  });
-
-  it('still permits a third level only when a real sub-module split exists', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('仅在二级之下确实还需细分');
-    expect(prompt).toContain('确有必要才填三级');
-  });
-});
-
-describe('buildCategorizePrompt — unified length rule & explicit L3 (C1/C2/C3)', () => {
-  it('uses one soft-12 / hard-24 length rule (no contradictory ≤12 hard cap)', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('建议 ≤ 12 字');
-    expect(prompt).toContain('硬上限 24 字');
-    // The old contradictory hard "≤ 12 字" line is gone.
-    expect(prompt).not.toContain('名称 ≤ 12 字；');
-  });
-
-  it('drops the contradictory 「React 官网」 example (C2)', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).not.toContain('React 官网');
-  });
-
-  it('gives executable L3 trigger conditions (C3)', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('≥2 个明显不同的子模块');
-    expect(prompt).toContain('≥2 条书签复用');
-    expect(prompt).toContain('具体可辨');
-  });
-
-  it('requires L1 to reuse existing domains, not spawn overlapping ones', () => {
-    const prompt = buildCategorizePrompt(inputs, vocab);
-    expect(prompt).toContain('一级分类必须复用');
+    expect(prompt).toContain('领域：自定义领域（测试）');
+    expect(prompt).not.toContain('React 官方文档：Thinking in React');
   });
 });
 
@@ -139,14 +112,12 @@ describe('parseCategorizeResponse — documented schema', () => {
       results: [
         {
           i: 1,
-          category: '开发技术',
-          subcategory: '前端开发',
+          domain: '开发技术',
           confidence: 0.92,
           reason: 'React 官方教程',
-          isNew: false,
           needsReview: false,
         },
-        { i: 2, category: '在线工具', subcategory: null, confidence: 0.8, reason: '设计工具', isNew: false },
+        { i: 2, domain: '设计创意', confidence: 0.8, reason: '设计工具', needsReview: true },
       ],
     });
     const parsed = parseCategorizeResponse(raw, 2);
@@ -154,15 +125,17 @@ describe('parseCategorizeResponse — documented schema', () => {
     expect(parsed[0]).toMatchObject({
       index: 0,
       category: {
+        path: ['开发技术'],
         category: '开发技术',
-        subcategory: '前端开发',
+        subcategory: null,
         confidence: 0.92,
         reason: 'React 官方教程',
         isNew: false,
         needsReview: false,
       },
     });
-    expect(parsed[1].category?.subcategory).toBeNull();
+    expect(parsed[1].category?.path).toEqual(['设计创意']);
+    expect(parsed[1].category?.needsReview).toBe(true);
   });
 
   it('clamps confidence into [0,1] and defaults reason', () => {
@@ -195,13 +168,22 @@ describe('parseCategorizeResponse — shape variants', () => {
     });
   });
 
-  it('collapses a deeper-than-two path onto the second level', () => {
+  it('truncates a legacy deeper-than-two path to the first two levels', () => {
     const raw = JSON.stringify({
       results: [{ i: 1, path: ['开发技术', '前端开发', 'React'], confidence: 0.9 }],
     });
     const parsed = parseCategorizeResponse(raw, 1);
+    expect(parsed[0].category?.path).toEqual(['开发技术', '前端开发']);
     expect(parsed[0].category?.category).toBe('开发技术');
-    expect(parsed[0].category?.subcategory).toBe('前端开发 > React');
+    expect(parsed[0].category?.subcategory).toBe('前端开发');
+  });
+
+  it('tolerates the legacy {category, subcategory} shape', () => {
+    const raw = JSON.stringify({
+      results: [{ i: 1, category: '开发技术', subcategory: '前端开发', confidence: 0.9 }],
+    });
+    const parsed = parseCategorizeResponse(raw, 1);
+    expect(parsed[0].category?.path).toEqual(['开发技术', '前端开发']);
   });
 
   it('splits a folded "A > B" category string', () => {
@@ -217,11 +199,11 @@ describe('parseCategorizeResponse — shape variants', () => {
 
   it('tolerates code fences, prose and array-root responses', () => {
     const fenced =
-      '好的：\n```json\n{"results":[{"i":1,"category":"在线工具","confidence":0.8}]}\n```';
-    expect(parseCategorizeResponse(fenced, 1)[0].category?.category).toBe('在线工具');
+      '好的：\n```json\n{"results":[{"i":1,"domain":"效率办公","confidence":0.8}]}\n```';
+    expect(parseCategorizeResponse(fenced, 1)[0].category?.category).toBe('效率办公');
 
-    const arrayRoot = '[{"i":1,"category":"在线工具","confidence":0.8}]';
-    expect(parseCategorizeResponse(arrayRoot, 1)[0].category?.category).toBe('在线工具');
+    const arrayRoot = '[{"i":1,"domain":"效率办公","confidence":0.8}]';
+    expect(parseCategorizeResponse(arrayRoot, 1)[0].category?.category).toBe('效率办公');
   });
 });
 
@@ -235,14 +217,14 @@ describe('parseCategorizeResponse — degradation (C1-7)', () => {
   it('yields category:null for rows without a usable name', () => {
     const raw = JSON.stringify({
       results: [
-        { i: 1, category: '', confidence: 0.9 },
-        { i: 2, category: '在线工具', confidence: 0.7 },
+        { i: 1, domain: '', confidence: 0.9 },
+        { i: 2, domain: '效率办公', confidence: 0.7 },
       ],
     });
     const parsed = parseCategorizeResponse(raw, 2);
     expect(parsed).toHaveLength(2);
     expect(parsed[0].category).toBeNull();
-    expect(parsed[1].category?.category).toBe('在线工具');
+    expect(parsed[1].category?.category).toBe('效率办公');
   });
 });
 

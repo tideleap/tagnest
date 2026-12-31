@@ -749,6 +749,47 @@ export interface CategoryWritebackPage {
   total: number;
 }
 
+/**
+ * Outcome of `POST /api/category/import` (scheme v2 transfer).
+ *
+ * Counters describe the unique URLs in the uploaded file (the `total` is the
+ * raw parsed row count before de-duplication):
+ *   - `matched`     = categorized entries that matched a live bookmark;
+ *   - `imported`    = placements actually written (`imported + unchanged = matched`);
+ *   - `unchanged`   = matched entries already on that exact path (idempotent re-import);
+ *   - `uncategorized` = entries carrying no usable category (never modify anything);
+ *   - `unmatched`   = categorized entries whose URL is not in the library.
+ */
+export interface CategoryImportResult {
+  /** `tagnest-json` = our own structured export; others = generic formats. */
+  source: 'tagnest-json' | 'json' | 'html' | 'csv';
+  total: number;
+  /** Parsed rows without a usable URL. */
+  invalid: number;
+  /** Rows collapsed because the same URL appeared more than once. */
+  duplicates: number;
+  matched: number;
+  imported: number;
+  unchanged: number;
+  uncategorized: number;
+  unmatched: number;
+  /** Up to 20 unmatched URLs, for user feedback. */
+  unmatchedSamples: string[];
+  foldersCreated: number;
+  reparented: number;
+}
+
+/** Outcome of `POST /api/category/normalize` (legacy path repair). */
+export interface CategoryNormalizeResult {
+  /** accepted placements of live, non-private bookmarks scanned. */
+  scanned: number;
+  /** placements re-pointed to their canonical two-level node. */
+  updated: number;
+  unchanged: number;
+  foldersCreated: number;
+  reparented: number;
+}
+
 
 /** A group of tags that mean the same thing, proposed for merging. */
 export interface AiTaxonomyCluster {

@@ -1209,6 +1209,15 @@ export async function ensureCategoryPath(
 
     if (existing) {
       leafTagId = existing.id;
+      // Scheme v2 canonical re-homing: a same-named node that sits under a
+      // different parent (e.g. a site folder created under a legacy branch) is
+      // moved under the canonical parent so the derived categoryPath matches
+      // the requested path. No-op when the parent already agrees.
+      await env.DB.prepare(
+        `UPDATE tags SET parent_id = ? WHERE id = ? AND user_id = ? AND COALESCE(parent_id, '') <> ?`,
+      )
+        .bind(parentId, leafTagId, userId, parentId ?? '')
+        .run();
     } else {
       leafTagId = newId();
       created += 1;
@@ -1222,6 +1231,99 @@ export async function ensureCategoryPath(
   }
 
   return { leafTagId, created };
+}
+
+/** Case-insensitive map key for a category path (exported for transfer code). */
+export function categoryPathKey(path: readonly string[]): string {
+  return path.map((p) => p.trim().toLowerCase()).join(' > ');
+}
+
+export interface EnsureCategoryPathsResult {
+  /** `categoryPathKey(path)` → leaf tag id. */
+  leafIds: Map<string, string>;
+  created: number;
+  reparented: number;
+}
+
+/**
+ * Batch form of {@link ensureCategoryPath} (scheme v2 import / normalisation).
+ *
+ * Loads the user's tags once, plans every missing node and every parent
+ * correction in memory, then flushes all writes in D1-safe batches of 90. The
+ * per-path version issues two round trips per level, which is fine for a few
+ * suggestions but far too slow for an import with hundreds of folder paths.
+ */
+export async function ensureCategoryPaths(
+  env: Env,
+  userId: string,
+  paths: string[][],
+): Promise<EnsureCategoryPathsResult> {
+  const leafIds = new Map<string, string>();
+  const cleanedPaths = paths
+    .map((path) =>
+      path
+        .map((p) => (typeof p === 'string' ? p.trim().replace(/\s+/g, ' ') : ''))
+        .filter((p) => p.length > 0 && p.length <= 60),
+    )
+    .filter((path) => path.length > 0);
+  if (cleanedPaths.length === 0) return { leafIds, created: 0, reparented: 0 };
+
+  const tagRows = await env.DB.prepare(`SELECT id, name, parent_id FROM tags WHERE user_id = ?`)
+    .bind(userId)
+    .all<{ id: string; name: string; parent_id: string | null }>();
+
+  const nodes = new Map<string, { id: string; name: string; parentId: string | null }>();
+  for (const row of tagRows.results) {
+    nodes.set(row.name.trim().toLowerCase(), {
+      id: row.id,
+      name: row.name,
+      parentId: row.parent_id ?? null,
+    });
+  }
+
+  const ts = nowIso();
+  const statements: D1PreparedStatement[] = [];
+  let created = 0;
+  let reparented = 0;
+
+  for (const path of cleanedPaths) {
+    let parentId: string | null = null;
+    for (const name of path) {
+      const key = name.toLowerCase();
+      const existing = nodes.get(key);
+      if (existing) {
+        if (existing.parentId !== parentId) {
+          statements.push(
+            env.DB.prepare(`UPDATE tags SET parent_id = ? WHERE id = ? AND user_id = ?`).bind(
+              parentId,
+              existing.id,
+              userId,
+            ),
+          );
+          existing.parentId = parentId;
+          reparented += 1;
+        }
+        parentId = existing.id;
+      } else {
+        const id = newId();
+        nodes.set(key, { id, name, parentId });
+        statements.push(
+          env.DB.prepare(
+            `INSERT INTO tags (id, user_id, name, color_index, parent_id, sort_order, created_at)
+             VALUES (?, ?, ?, ?, ?, 0, ?)`,
+          ).bind(id, userId, name, colorForName(name), parentId, ts),
+        );
+        created += 1;
+        parentId = id;
+      }
+    }
+    if (parentId) leafIds.set(categoryPathKey(path), parentId);
+  }
+
+  for (let i = 0; i < statements.length; i += 90) {
+    await env.DB.batch(statements.slice(i, i + 90));
+  }
+  return { leafIds, created, reparented };
 }
 
 export interface CategoryApplyOutcome {
@@ -1398,7 +1500,7 @@ export type { CategoryTreeNode };
  * three near-identical `SELECT id, name, parent_id FROM tags WHERE user_id = ?`
  * blocks and keeps the tree shape in one place.
  */
-async function loadTagNodes(
+export async function loadTagNodes(
   env: Env,
   userId: string,
 ): Promise<Map<string, { id: string; name: string; parentId: string | null }>> {
@@ -1428,7 +1530,7 @@ async function loadTagNodes(
  * `deriveCategoryPaths` and `loadCategoryWritebackPage` previously duplicated
  * verbatim.
  */
-function deriveCategoryPathFromNodes(
+export function deriveCategoryPathFromNodes(
   nodeById: Map<string, { id: string; name: string; parentId: string | null }>,
   tagId: string,
 ): string[] | null {
@@ -1590,7 +1692,7 @@ export async function deriveCategoryPaths(
  * placement write alone would otherwise never reach the user's other browsers.
  * Scoped to the owning user; ids are chunked to respect D1's 100-param limit.
  */
-async function bumpBookmarksUpdatedAt(
+export async function bumpBookmarksUpdatedAt(
   env: Env,
   userId: string,
   bookmarkIds: string[],

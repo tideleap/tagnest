@@ -222,6 +222,50 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
       return [{ n }];
     }
 
+    // category-transfer export: page of live bookmarks keyset over id.
+    // Params: [userId, cursor, limit].
+    if (
+      sql.startsWith(
+        'SELECT B.ID AS ID, B.URL AS URL, B.TITLE AS TITLE, B.CREATED_AT AS CREATED_AT FROM BOOKMARKS B',
+      )
+    ) {
+      const userId = String(params[0]);
+      const cursor = String(params[1]);
+      const limit = Number(params[2]);
+      return state.bookmarks
+        .filter((b) => b.user_id === userId && b.deleted_at === null && b.id > cursor)
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .slice(0, limit)
+        .map((b) => ({ id: b.id, url: b.url, title: b.title, created_at: b.created_at }));
+    }
+
+    // category-transfer import: every live bookmark of the user (URL match).
+    if (sql.startsWith('SELECT B.ID AS ID, B.URL AS URL FROM BOOKMARKS B')) {
+      const userId = String(params[0]);
+      return state.bookmarks
+        .filter((b) => b.user_id === userId && b.deleted_at === null)
+        .map((b) => ({ id: b.id, url: b.url }));
+    }
+
+    // category-transfer normalize: placements joined to live bookmarks, keyset.
+    // Same parameter shape as the writeback page: [userId, cursor, limit].
+    if (
+      sql.startsWith('SELECT BPC.BOOKMARK_ID AS BOOKMARK_ID, BPC.TAG_ID AS TAG_ID FROM BOOKMARK_PRIMARY_CATEGORY BPC JOIN BOOKMARKS B')
+    ) {
+      const userId = String(params[0]);
+      const cursor = String(params[1]);
+      const limit = Number(params[2]);
+      return state.bookmark_primary_category
+        .filter((p) => {
+          if (p.status !== 'accepted' || p.bookmark_id <= cursor) return false;
+          const b = state.bookmarks.find((x) => x.id === p.bookmark_id);
+          return Boolean(b && b.user_id === userId && b.deleted_at === null);
+        })
+        .sort((a, b) => (a.bookmark_id < b.bookmark_id ? -1 : 1))
+        .slice(0, limit)
+        .map((p) => ({ bookmark_id: p.bookmark_id, tag_id: p.tag_id }));
+    }
+
     // loadCategoryWritebackPage: one page of placements joined to bookmarks,
     // keyset over bookmark_id (`bpc.bookmark_id > ?`), limit+1 rows.
     if (sql.startsWith('SELECT BPC.BOOKMARK_ID AS BOOKMARK_ID, BPC.TAG_ID AS TAG_ID')) {
@@ -1116,6 +1160,19 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
       return changes;
     }
 
+    // ensureCategoryPath / ensureCategoryPaths: canonical re-homing of a
+    // same-named node under its canonical parent. Params: [parentId, tagId,
+    // userId] (the COALESCE guard adds a 4th param that is not needed here).
+    if (sql.startsWith('UPDATE TAGS SET PARENT_ID = ?')) {
+      const parentId = params[0] == null ? null : String(params[0]);
+      const tagId = String(params[1]);
+      const userId = String(params[2]);
+      const tag = state.tags.find((t) => t.id === tagId && t.user_id === userId);
+      if (!tag || tag.parent_id === parentId) return 0;
+      tag.parent_id = parentId;
+      return 1;
+    }
+
     // ensureTags insert (parent_id literal NULL, binds id/user/name/color/ts)
     // vs ensureCategoryPath insert (parent_id BOUND, binds id/user/name/color/parent/ts).
     // The NULL literal in the VALUES clause keeps the two shapes distinct.
@@ -1204,11 +1261,15 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
       const bookmarkId = String(params[0]);
       const tagId = String(params[1]);
       const isManual = sql.includes("'MANUAL'");
-      const confidence = isManual ? null : Number(params[2]);
-      const source = isManual ? 'manual' : 'ai';
-      const jobId = isManual ? null : params[3] == null ? null : String(params[3]);
-      const decidedAt = isManual ? String(params[2]) : String(params[4]);
-      const updatedAt = isManual ? String(params[3]) : String(params[5]);
+      // category-transfer import: values (bookmark_id, tag_id, NULL, 'import',
+      // NULL, 'accepted', ?, ?) — binds [bookmark_id, tag_id, ts, ts].
+      const isImport = sql.includes("'IMPORT'");
+      const compact = isManual || isImport;
+      const confidence = compact ? null : Number(params[2]);
+      const source = isManual ? 'manual' : isImport ? 'import' : 'ai';
+      const jobId = compact ? null : params[3] == null ? null : String(params[3]);
+      const decidedAt = compact ? String(params[2]) : String(params[4]);
+      const updatedAt = compact ? String(params[3]) : String(params[5]);
       const existing = state.bookmark_primary_category.find((p) => p.bookmark_id === bookmarkId);
       if (existing) {
         existing.tag_id = tagId;
@@ -1230,6 +1291,23 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
           updated_at: updatedAt,
         });
       }
+      return 1;
+    }
+
+    // category-transfer normalize: re-point a placement at its canonical leaf.
+    // Params: [tagId, updatedAt, bookmarkId].
+    if (
+      sql.startsWith('UPDATE BOOKMARK_PRIMARY_CATEGORY SET TAG_ID = ?, UPDATED_AT = ? WHERE BOOKMARK_ID = ?')
+    ) {
+      const tagId = String(params[0]);
+      const updatedAt = String(params[1]);
+      const bookmarkId = String(params[2]);
+      const placement = state.bookmark_primary_category.find(
+        (p) => p.bookmark_id === bookmarkId && p.status === 'accepted',
+      );
+      if (!placement) return 0;
+      placement.tag_id = tagId;
+      placement.updated_at = updatedAt;
       return 1;
     }
 

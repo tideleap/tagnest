@@ -1,6 +1,5 @@
 import { domainFallbackTag } from './domain-fallback';
 import { ADULT_QUARANTINE_CONFIDENCE, ADULT_TAG_NAME, looksAdult } from './adult';
-import { canonicalSiteLabel } from './site-label';
 import { enrichInputsWithContent } from './enrich';
 import {
   BATCH_SIZE,
@@ -49,6 +48,13 @@ import { feedbackMultiplier, renameByFeedback, type FeedbackProfile } from './fe
 import { hostOf } from '../urlkey';
 import type { AiConfig, CandidateSource, EnrichInput, LocalConfig, RawCandidate, TagCandidate, VocabEntry, Vocabulary } from './types';
 import type { AiTopicCount } from '../../../shared/types';
+import {
+  buildCategoryPath,
+  canonicalDomain,
+  FALLBACK_DOMAIN,
+  siteFolderName,
+  UNCATEGORIZED_NAME,
+} from '../../../shared/categoryScheme';
 
 /**
  * The orchestrator: turns bookmarks into reviewed-ready tag proposals.
@@ -770,8 +776,8 @@ export function aggregateTopics(results: SuggestionResult[]): AiTopicCount[] {
 /** One bookmark's unique placement proposal (the review-queue payload). */
 export interface CategoryCandidate {
   /**
-   * Full category path after tree normalisation, 1–3 levels
-   * (e.g. ["开发技术", "前端开发"]). Join with " > " for display/storage.
+   * Canonical scheme v2 path: `[领域, 站点]` (1 level when the URL has no
+   * host, e.g. ["开发技术", "GitHub"]). Join with " > " for display/storage.
    */
   path: string[];
   /** Existing tag id of the deepest path node; null = the leaf must be created. */
@@ -840,8 +846,7 @@ export interface CategorizeOptions {
   partitionBudgetMs?: number;
 }
 
-/** The catch-all placement name `domainFallbackTag` uses for unparseable hosts. */
-const UNCATEGORIZED_NAME = '未分类';
+/** `UNCATEGORIZED_NAME` is imported from the shared scheme (`未分类`). */
 
 /**
  * Calls the model for one categorize batch with the same retry + repair-turn
@@ -958,8 +963,11 @@ async function categorizeGroup(
 /**
  * Normalises a raw model placement against the user's tree (C1-3).
  *
- * Structured-organise upgrade: the model now reports a full `path` array of up
- * to three segments (root → leaf). Rules, each deliberate:
+ * Legacy tree-anchored helper kept for backwards compatibility and its unit
+ * tests: the v1 model reported a full `path` array (root → leaf). Scheme v2
+ * (`categorizeBookmarks`) uses {@link resolveCanonicalPlacement} instead — the
+ * canonical path is built from the fixed domain vocabulary + the URL's site
+ * label and does not need parent-chain validation. Rules here, each deliberate:
  *  - Every level passes the 4-pass `resolveTagName` normalisation, so spelling
  *    variants land on existing nodes instead of splitting the tree.
  *  - **Lift**: if the model named a nested node at any level (e.g. "前端开发"
@@ -974,7 +982,7 @@ async function categorizeGroup(
  *  - **New-node cut-off**: once a level had to be created, every following
  *    level must also be new — a deep existing node can never be claimed as
  *    the child of a node that does not exist yet.
- *  - Depth is capped at `MAX_CATEGORY_DEPTH` (3); deeper segments are dropped.
+ *  - Depth is capped at `MAX_CATEGORY_DEPTH` (2); deeper segments are dropped.
  *
  * Legacy two-field placements (`{category, subcategory}`) still flow through
  * here unchanged: they arrive as a two-segment path.
@@ -1056,6 +1064,49 @@ export function normalizePlacement(
 
   if (path.length === 0) return null;
   return { path, leafTagId, isNew, reuseFactor };
+}
+
+/**
+ * Resolves a canonical scheme-v2 placement (`[领域, 站点]`) against the user's
+ * vocabulary.
+ *
+ * Unlike {@link normalizePlacement} — which enforces the legacy parent-chain
+ * consistency rules — the canonical path is authoritative: the engine built it
+ * from the fixed domain vocabulary + the URL's site label, so a same-named
+ * existing tag is always reused (and re-homed to the canonical parent later by
+ * `ensureCategoryPath`). Without this, a site folder that used to sit under an
+ * old branch would block the new placement, which is exactly the cross-branch
+ * drift scheme v2 is fixing.
+ *
+ * Names resolve through the same four-pass `resolveTagName` (exact / alias /
+ * synonym / fuzzy) so spelling variants land on existing nodes.
+ */
+export function resolveCanonicalPlacement(
+  path: string[],
+  vocab: Vocabulary,
+): { path: string[]; leafTagId: string | null; isNew: boolean; reuseFactor: number } | null {
+  const cleaned = path
+    .map((p) => (typeof p === 'string' ? p.trim() : ''))
+    .filter((p) => p.length > 0)
+    .slice(0, MAX_CATEGORY_DEPTH);
+  if (cleaned.length === 0) return null;
+
+  const out: string[] = [];
+  let leafTagId: string | null = null;
+  let isNew = false;
+  let reuseFactor = 1;
+
+  for (const segment of cleaned) {
+    const resolved = resolveTagName(segment, vocab);
+    if (!resolved) continue;
+    out.push(resolved.name);
+    leafTagId = resolved.tagId;
+    if (!resolved.tagId) isNew = true;
+    reuseFactor = Math.min(reuseFactor, resolved.confidenceFactor);
+  }
+
+  if (out.length === 0) return null;
+  return { path: out, leafTagId, isNew, reuseFactor };
 }
 
 /**
@@ -1239,24 +1290,10 @@ export async function categorizeBookmarks(
       for (const [localIdx, item] of groupResult.items) {
         const globalIndex = slice[localIdx].globalIndex;
         if (!item.category) continue; // row parsed but unusable → fallback path below
+        // Cache the model's raw answer (its level-1 domain / legacy path). The
+        // canonical two-level path is derived deterministically in the results
+        // pass below, so a cache hit and a fresh call take the exact same route.
         const entry: CategoryCacheEntry = { ...item.category, source: 'model' as const };
-
-        // Plan A (D2): force the site-level segment to the canonical label so the
-        // same site always lands under the same L2/L3 across partitions, killing
-        // the cross-partition duplicate-branch drift. We only override when the
-        // model's segment normalises to the canonical site name, so unknown hosts
-        // (whose canonical label is just the Title-cased domain) are never
-        // wrongly rewritten and the change stays a no-op for non-site L2s.
-        if (entry.path && entry.path.length >= 2) {
-          const site = canonicalSiteLabel(slice[localIdx].input.url);
-          const siteKey = normalizeKey(site);
-          if (normalizeKey(entry.path[1]) === siteKey) {
-            entry.path[1] = site;
-          } else if (entry.path.length >= 3 && normalizeKey(entry.path[2]) === siteKey) {
-            entry.path[2] = site;
-          }
-        }
-
         applyItem(globalIndex, entry);
         // Write-back: remember this URL's placement. Usability is guaranteed
         // by the fallback anyway, so caching a real placement is always safe.
@@ -1285,7 +1322,7 @@ export async function categorizeBookmarks(
     // against the vocab so an existing node is reused; always flagged for
     // review so the user — not a threshold — decides its fate.
     if (quarantined.has(index)) {
-      const normalized = normalizePlacement({ path: [ADULT_TAG_NAME] }, vocab);
+      const normalized = resolveCanonicalPlacement([ADULT_TAG_NAME], vocab);
       const path = normalized && normalized.path.length > 0 ? normalized.path : [ADULT_TAG_NAME];
       return {
         bookmarkId: input.id,
@@ -1305,29 +1342,53 @@ export async function categorizeBookmarks(
 
     const modelParsed = placements.get(index);
     if (modelParsed) {
-      // Apply the user's rename history to the whole path before resolution:
-      // a path they have switched before is proposed under their preferred
-      // spelling, so resolution merges it with the right existing nodes.
-      let working = modelParsed;
+      // Scheme v2: the model only picks the level-1 domain; the level-2 site
+      // folder comes from the URL, so every bookmark of one site lands in the
+      // same folder across batches, partitions and re-runs.
+      // Legacy cache entries written before 2026-08-29 carry no `path` (only
+      // `category` / `subcategory`), so read the first segment defensively.
+      const rawSegments =
+        Array.isArray(modelParsed.path) && modelParsed.path.length > 0
+          ? modelParsed.path
+          : [
+              modelParsed.category ?? '',
+              ...(modelParsed.subcategory ? modelParsed.subcategory.split(' > ') : []),
+            ];
+      const pickedDomain = canonicalDomain(rawSegments[0] ?? '') ?? FALLBACK_DOMAIN;
+      const canonicalPath = buildCategoryPath(pickedDomain, input.url);
+
+      let working =
+        makeParsedCategory(canonicalPath, {
+          confidence: modelParsed.confidence,
+          reason: modelParsed.reason,
+          isNew: modelParsed.isNew,
+          needsReview: modelParsed.needsReview,
+        }) ?? modelParsed;
+
+      // Apply the user's rename history to the canonical path before resolution:
+      // a domain/site they have switched before is proposed under their
+      // preferred spelling so resolution merges it with the right existing nodes.
+      // (Level 2 is URL-derived, so a rename can only re-home the domain.)
       if (feedback) {
-        const rawPath = modelParsed.path.join(' > ');
+        const rawPath = working.path.join(' > ');
         const renamed = renameByFeedback(rawPath, feedback);
         if (renamed !== rawPath) {
-          const parts = renamed.split('>').map((p) => p.trim()).filter(Boolean);
-          const rebuilt = makeParsedCategory(
-            parts.length > 0 ? parts : modelParsed.path,
-            modelParsed,
-          );
-          if (rebuilt) {
-            working = {
-              ...rebuilt,
-              reason: `按你以往偏好改用「${renamed}」`,
-            };
-          }
+          const renamedDomain = renamed
+            .split('>')
+            .map((p) => p.trim())
+            .filter(Boolean)[0];
+          const nextDomain = canonicalDomain(renamedDomain ?? '') ?? pickedDomain;
+          const rebuilt = makeParsedCategory(buildCategoryPath(nextDomain, input.url), {
+            confidence: working.confidence,
+            reason: `按你以往偏好改用「${renamed}」`,
+            isNew: working.isNew,
+            needsReview: working.needsReview,
+          });
+          if (rebuilt) working = rebuilt;
         }
       }
 
-      const normalized = normalizePlacement(working, vocab);
+      const normalized = resolveCanonicalPlacement(working.path, vocab);
       if (normalized && normalized.path.length > 0) {
         const scored = scorePlacement(working, normalized, input, inputs, index, vocab, feedback);
         if (scored) {
@@ -1338,7 +1399,11 @@ export async function categorizeBookmarks(
             source: 'model',
             reason: working.reason,
             isNew: normalized.isNew,
-            needsReview: needsReviewFlags.get(index) ?? normalized.isNew,
+            // New site folders are normal in the browser-folder scheme, so only
+            // the model's own uncertainty flags a placement for review. Low
+            // confidence still falls below the floor into the fallback path,
+            // which always needs review.
+            needsReview: needsReviewFlags.get(index) === true,
             feedbackBoosted: scored.feedbackBoosted || undefined,
           };
         }
@@ -1347,12 +1412,16 @@ export async function categorizeBookmarks(
 
     // Coverage guarantee: no usable model placement → domain-derived fallback,
     // flagged for review (C1-5 forces fallback results into the queue).
+    // Scheme v2 files it under 未分类 › 站点 so it sits in a predictable bucket
+    // without pretending to know the domain.
     if (!candidate) {
       const fb = domainFallbackTag(input);
       if (fb) {
-        const normalized = normalizePlacement({ path: [fb.name] }, vocab);
-        const path = normalized && normalized.path.length > 0 ? normalized.path : [fb.name];
-        const parsedFb = makeParsedCategory([fb.name], {
+        const site = siteFolderName(input.url);
+        const fallbackPath = site ? [UNCATEGORIZED_NAME, site] : [UNCATEGORIZED_NAME];
+        const normalized = resolveCanonicalPlacement(fallbackPath, vocab);
+        const path = normalized && normalized.path.length > 0 ? normalized.path : fallbackPath;
+        const parsedFb = makeParsedCategory(path, {
           confidence: fb.confidence,
           reason: fb.reason,
           isNew: false,
@@ -1385,7 +1454,9 @@ export async function categorizeBookmarks(
       }
     }
 
-    if (candidate && candidate.path.length === 1 && candidate.path[0] === UNCATEGORIZED_NAME) {
+    // Catch-all bucket: scheme v2 files every fallback under 未分类 (with an
+    // optional site sub-folder), so any placement rooted at 未分类 counts.
+    if (candidate && candidate.path[0] === UNCATEGORIZED_NAME) {
       uncategorized += 1;
     }
 

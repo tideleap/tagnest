@@ -96,10 +96,10 @@ describe('toNetscapeBookmarksHtml — header & envelope', () => {
 describe('toNetscapeBookmarksHtml — flat case', () => {
   it('renders a single categorised bookmark under a level-1 folder', () => {
     const html = toNetscapeBookmarksHtml(
-      [row({ url: 'https://x.example/a', title: '文章 A', categoryPath: ['阅读'] })],
+      [row({ url: 'https://x.example/a', title: '文章 A', categoryPath: ['阅读资讯'] })],
       { generatedAt: GEN },
     );
-    expect(html).toContain('<H3 ADD_DATE="1700000000" LAST_MODIFIED="1700000000">阅读</H3>');
+    expect(html).toContain('<H3 ADD_DATE="1700000000" LAST_MODIFIED="1700000000">阅读资讯</H3>');
     expect(html).toContain('<A HREF="https://x.example/a" ADD_DATE="1700000000">文章 A</A>');
   });
 
@@ -118,22 +118,19 @@ describe('toNetscapeBookmarksHtml — flat case', () => {
     expect(i2).toBeLessThan(i3);
   });
 
-  it('emits an empty folder when an intermediate path has no direct bookmarks', () => {
-    // Only the deep bookmark exists, but the path [A, B, C] should still
-    // materialise as three nested <H3> + <DL> headers so the user sees
-    // the full chain on import.
+  it('collapses a legacy 3-level path into a balanced two-level folder chain', () => {
     const html = toNetscapeBookmarksHtml(
       [row({ categoryPath: ['A', 'B', 'C'] })],
       { generatedAt: GEN },
     );
-    for (const name of ['A', 'B', 'C']) {
-      expect(html).toContain('>' + name + '</H3>');
-    }
-    // The empty intermediate B folder still opens its <DL> pair.
-    const bIdx = html.indexOf('>B</H3>');
-    const bDl = html.indexOf('<DL><p>', bIdx);
-    expect(bIdx).toBeGreaterThan(0);
-    expect(bDl).toBeGreaterThan(0);
+    // Scheme v2: the middle segment is dropped, the deepest segment becomes
+    // the site folder — no third level is ever emitted.
+    expect(html).toContain('>A</H3>');
+    expect(html).toContain('>C</H3>');
+    expect(html).not.toContain('>B</H3>');
+    // Every opened <DL> is closed, so our own parser (and browsers) can read
+    // the file back for an export → import round-trip.
+    expect(html.match(/<DL><p>/g)?.length).toBe(html.match(/<\/DL><p>/g)?.length);
   });
 });
 
@@ -141,16 +138,18 @@ describe('toNetscapeBookmarksHtml — uncategorised & mixed', () => {
   it('puts uncategorised rows under a 未分类 sibling folder', () => {
     const html = toNetscapeBookmarksHtml(
       [
-        row({ bookmarkId: 'b1', categoryPath: ['阅读'] }),
-        row({ bookmarkId: 'b2', categoryPath: null }),
+        row({ bookmarkId: 'b1', categoryPath: ['阅读资讯'] }),
+        row({ bookmarkId: 'b2', categoryPath: ['未分类', 'GitHub'] }),
       ],
       { generatedAt: GEN },
     );
-    expect(html).toContain('>阅读</H3>');
+    expect(html).toContain('>阅读资讯</H3>');
     expect(html).toContain('>未分类</H3>');
-    // Both folder headers are emitted exactly once (dedupe via tree build).
-    expect(html.match(/阅读<\/H3>/g)?.length).toBe(1);
+    // Both folder headers are emitted exactly once (dedupe via tree build);
+    // a legacy 未分类 › 站点 placement collapses into the 未分类 bucket.
+    expect(html.match(/阅读资讯<\/H3>/g)?.length).toBe(1);
     expect(html.match(/未分类<\/H3>/g)?.length).toBe(1);
+    expect(html).not.toContain('>GitHub</H3>');
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { probeHealth } from '../functions/_lib/health';
+import { BUILD_VERSION, probeHealth } from '../functions/_lib/health';
 import type { Env } from '../functions/_lib/env';
 
 function makeDb(ok: boolean) {
@@ -60,7 +60,7 @@ describe('probeHealth', () => {
     } as Env;
 
     const r = await probeHealth(env);
-    expect(r.build).toBe('2026-12-31-about-version');
+    expect(r.build).toBe(BUILD_VERSION);
     expect(r.commit).toBe('5b1b0d80d104605a5f1066d878c3c2b2e0f8c6ba');
     expect(r.branch).toBe('main');
   });

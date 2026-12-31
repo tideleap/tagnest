@@ -4,9 +4,11 @@ import type { CategorizeResult } from '../functions/_lib/ai/engine';
 import {
   assignPrimaryCategory,
   autoApplyCategories,
+  categoryPathKey,
   decideCategorySuggestions,
   deriveCategoryPath,
   ensureCategoryPath,
+  ensureCategoryPaths,
   loadCategoryTree,
   resolveCategorizeScope,
   saveCategorySuggestions,
@@ -248,9 +250,10 @@ describe('ensureCategoryPath — global-name reuse + chain wiring (B-5)', () => 
   // B-5（第二轮审计）: 复用改为按名全局。`tags` 的唯一索引
   // idx_tags_user_name(user_id, name) 使同名标签全局唯一，「不同父节点下的两个
   // 同名节点」在真实 DB 中不可能存在——旧实现按 parent 查复用、查不到就 INSERT，
-  // 必然撞唯一索引使 auto-apply 崩溃。新语义：命中同名节点即复用（保留其既有
-  // parent），绝不新建第二个同名节点。
-  it('reuses a same-named node globally instead of inserting a duplicate', async () => {
+  // 必然撞唯一索引使 auto-apply 崩溃。新语义：命中同名节点即复用，绝不新建第二个
+  // 同名节点。Scheme v2：复用后再把节点重挂到规范父级（canonical re-homing），
+  // 使派生路径与请求路径一致。
+  it('reuses a same-named node globally and re-homes it under the canonical parent', async () => {
     const { env, state } = makeEnv({
       tags: [
         tag('work', '工作'),
@@ -264,6 +267,46 @@ describe('ensureCategoryPath — global-name reuse + chain wiring (B-5)', () => 
     expect(created).toBe(0);
     expect(leafTagId).toBe('workDoc');
     expect(state.tags).toHaveLength(3);
+    // Scheme v2: the reused node is re-parented under the requested parent.
+    expect(state.tags.find((t) => t.id === 'workDoc')?.parent_id).toBe('study');
+  });
+});
+
+describe('ensureCategoryPaths — batch materialisation + canonical re-homing', () => {
+  it('creates every path in one pass and returns a leaf id per path key', async () => {
+    const { env, state } = makeEnv({});
+    const res = await ensureCategoryPaths(env, 'u1', [
+      ['开发技术', 'GitHub'],
+      ['设计创意', 'Figma'],
+    ]);
+    expect(res.created).toBe(4);
+    expect(res.reparented).toBe(0);
+    const dev = state.tags.find((t) => t.name === '开发技术');
+    const gh = state.tags.find((t) => t.name === 'GitHub');
+    expect(gh?.parent_id).toBe(dev?.id);
+    expect(res.leafIds.get(categoryPathKey(['开发技术', 'GitHub']))).toBe(gh?.id);
+    expect(res.leafIds.get(categoryPathKey(['设计创意', 'Figma']))).toBe(
+      state.tags.find((t) => t.name === 'Figma')?.id,
+    );
+  });
+
+  it('re-homes existing same-named nodes under their canonical parent', async () => {
+    const { env, state } = makeEnv({
+      tags: [tag('dev', '开发技术'), tag('old', '旧分类'), tag('gh', 'GitHub', 'old')],
+    });
+    const res = await ensureCategoryPaths(env, 'u1', [['开发技术', 'GitHub']]);
+    expect(res).toMatchObject({ created: 0, reparented: 1 });
+    expect(state.tags.find((t) => t.id === 'gh')?.parent_id).toBe('dev');
+    expect(res.leafIds.get(categoryPathKey(['开发技术', 'GitHub']))).toBe('gh');
+  });
+
+  it('is a no-op for an already canonical path (idempotent)', async () => {
+    const { env, state } = makeEnv({
+      tags: [tag('dev', '开发技术'), tag('gh', 'GitHub', 'dev')],
+    });
+    const res = await ensureCategoryPaths(env, 'u1', [['开发技术', 'GitHub']]);
+    expect(res).toMatchObject({ created: 0, reparented: 0 });
+    expect(state.tags).toHaveLength(2);
   });
 });
 

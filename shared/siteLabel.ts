@@ -87,6 +87,34 @@ export const KNOWN_BRANDS: Record<string, string> = {
   'maps.google.com': 'Google 地图',
   'bing.com': 'Bing',
   'yandex.com': 'Yandex',
+  // --- scheme v2 (2026-12-31): level-2 folders are derived from the host, so
+  // common Chinese services need a readable folder name instead of the
+  // Title-cased registrable label ("Qq" for mp.weixin.qq.com). Longest-suffix
+  // matching below makes entry order irrelevant. ---
+  'mp.weixin.qq.com': '微信公众号',
+  'weixin.qq.com': '微信',
+  'docs.qq.com': '腾讯文档',
+  'weread.qq.com': '微信读书',
+  'qq.com': 'QQ',
+  'feishu.cn': '飞书',
+  'yuque.com': '语雀',
+  'shimo.im': '石墨文档',
+  'dingtalk.com': '钉钉',
+  'taobao.com': '淘宝',
+  'tmall.com': '天猫',
+  'jd.com': '京东',
+  'xiaohongshu.com': '小红书',
+  'douyin.com': '抖音',
+  'weibo.com': '微博',
+  'douban.com': '豆瓣',
+  'kuaishou.com': '快手',
+  'meituan.com': '美团',
+  'dianping.com': '大众点评',
+  'ele.me': '饿了么',
+  'ctrip.com': '携程',
+  '12306.cn': '铁路12306',
+  'wikipedia.org': '维基百科',
+  'baike.baidu.com': '百度百科',
 };
 
 const GENERIC_TITLES = new Set([
@@ -171,9 +199,17 @@ export function canonicalSiteLabel(url: string): string {
     if (!host) return '未命名站点';
     const exact = KNOWN_BRANDS[host];
     if (exact) return exact;
+    // Sub-domain match: pick the LONGEST matching suffix so `weread.qq.com`
+    // resolves to 微信读书 rather than the shorter `qq.com` → QQ entry.
+    let bestKey = '';
+    let bestLabel: string | undefined;
     for (const [key, value] of Object.entries(KNOWN_BRANDS)) {
-      if (host !== key && host.endsWith('.' + key)) return value;
+      if (host !== key && host.endsWith('.' + key) && key.length > bestKey.length) {
+        bestKey = key;
+        bestLabel = value;
+      }
     }
+    if (bestLabel) return bestLabel;
     return brandFromHost(host);
   } catch {
     return '未命名站点';

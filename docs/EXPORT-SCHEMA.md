@@ -51,3 +51,16 @@ JSON 导出会为每条书签附带快照引用，使 TagNest→TagNest 迁移�
 
 如果你要用导出文件驱动自己的外部 AI 流程，请以上述边界为准：只处理你有权处理的书签内容，
 不要假定 `aiSummary` 的语义稳定，且应把私密标签排除在你的处理范围之外。
+
+## 分类方案导出 / 导入（scheme v2）
+
+分类主结果（两级 `领域 > 站点`）有独立的结构化传输通道，与上面的全量书签库导出互补：
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/category/export?format=json` | `CategoryExportDocument`：`scheme` 元数据 + `stats` + 按两级路径聚合的 `folders` 树 + 全量 `bookmarks[]`（每项 `categoryPath`，折叠时附 `originalPath`） |
+| `GET /api/category/export?format=html` | Netscape 书签 HTML（`书签栏 › ✨ AI 整理 <时间戳> › 领域 › 站点`），浏览器可直接导入 |
+| `POST /api/category/import` | 接收上述 JSON / HTML，或任意带 `category` 列 / 文件夹结构的 CSV / JSON / HTML，按 `urlKey` 匹配本人存活书签写 `source='import'` 的 placement；未匹配/无分类的条目只计数、不删除任何数据；重复导入幂等 |
+| `POST /api/category/normalize` | 把存量旧路径（>2 级 / 别名领域）原地折叠到 `[规范领域, 最深层]`，幂等 |
+
+完整方案（领域词表、命名与归并规则、数据结构、字段语义与取舍）见 **`docs/CATEGORY-SCHEME.md`**。

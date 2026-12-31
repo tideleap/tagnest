@@ -219,11 +219,16 @@ export function parseJson(source: string): ParseOutcome {
         ? rawTags.split(',').map((t) => t.trim()).filter(Boolean)
         : [];
 
-    const folder = rec.folder ?? rec.folderPath ?? rec.collection;
+    // Scheme v2 category exports carry `categoryPath` (array) / `category`;
+    // generic bookmark exports carry `folder` / `folderPath` / `collection`.
+    // All of them are the folder path for our purposes. String paths may be
+    // separated by `>` (TagNest), `/` (folders) or `|`.
+    const folder =
+      rec.categoryPath ?? rec.category ?? rec.folder ?? rec.folderPath ?? rec.collection;
     const folderPath = Array.isArray(folder)
-      ? folder.map(String).filter(Boolean)
+      ? folder.map(String).map((s) => s.trim()).filter(Boolean)
       : typeof folder === 'string' && folder.trim()
-        ? folder.split('/').map((s) => s.trim()).filter(Boolean)
+        ? folder.split(/[>/|]/).map((s) => s.trim()).filter(Boolean)
         : [];
 
     // Y4: preserve snapshot references from a TagNest export so they survive a

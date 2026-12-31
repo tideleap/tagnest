@@ -2,11 +2,13 @@
 //
 // Structural conformance of the Netscape Bookmark export. The reference desktop
 // template (E:/Desktop/bookmarks_2026_8_29.html) expects a 书签栏 envelope with
-// PERSONAL_TOOLBAR_FOLDER, a session layer, category folders no deeper than 3
-// levels, no duplicate <H3> headers, and every bookmark emitted exactly once.
+// PERSONAL_TOOLBAR_FOLDER, a session layer, category folders no deeper than the
+// scheme v2 two levels (领域 › 站点), no duplicate <H3> headers, and every
+// bookmark emitted exactly once. Legacy deeper paths are collapsed by
+// `normalizeCategoryPath` before emission.
 //
 // `assertExportShape` locks those invariants so a refactor can't silently drift
-// the output shape (fixes F5 and backs the "depth = 3" decision).
+// the output shape.
 
 import { describe, expect, it } from 'vitest';
 import { toNetscapeBookmarksHtml, type ExportRow } from '../src/lib/category-export';
@@ -74,15 +76,15 @@ function assertExportShape(html: string): ShapeResult {
 
   // Category depth = full H3 depth minus the 书签栏 + session wrappers (2).
   const categoryDepth = maxDepth - 2;
-  if (categoryDepth > 3) {
-    throw new Error(`category depth ${categoryDepth} exceeds the decided 3 levels`);
+  if (categoryDepth > 2) {
+    throw new Error(`category depth ${categoryDepth} exceeds the two-level scheme (领域 › 站点)`);
   }
 
   return { maxDepth, folderCount: seenPaths.size, categoryDepth };
 }
 
 describe('assertExportShape — structural conformance', () => {
-  it('accepts a 3-level export (领域 › 子类别 › 站点)', () => {
+  it('collapses a legacy 3-level path onto 领域 › 站点 (alias folded, middle dropped)', () => {
     const html = toNetscapeBookmarksHtml(
       [
         row({ bookmarkId: 'a', url: 'https://a.com/1', title: 'A1', categoryPath: ['开发', '前端', 'React'] }),
@@ -92,20 +94,27 @@ describe('assertExportShape — structural conformance', () => {
       { generatedAt: 1_700_000_000 },
     );
     const shape = assertExportShape(html);
-    expect(shape.categoryDepth).toBe(3);
-    expect(html).toContain('>开发</H3>');
-    expect(html).toContain('>前端</H3>');
+    expect(shape.categoryDepth).toBe(2);
+    // 「开发」 is a canonical alias of 开发技术; the middle segment is dropped
+    // and the most specific leaf becomes the site folder.
+    expect(html).toContain('>开发技术</H3>');
     expect(html).toContain('>React</H3>');
     expect(html).toContain('>Go</H3>');
+    expect(html).not.toContain('>前端</H3>');
+    expect(html).not.toContain('>后端</H3>');
+    expect(html).not.toContain('>开发</H3>');
   });
 
-  it('clamps a deeper-than-3 path back to 3 levels', () => {
+  it('collapses a deeper-than-two path to 领域 › 最深层', () => {
     const html = toNetscapeBookmarksHtml(
       [row({ bookmarkId: 'x', url: 'https://a.com/9', title: 'X', categoryPath: ['A', 'B', 'C', 'D', 'E'] })],
       { generatedAt: 1_700_000_000 },
     );
     const shape = assertExportShape(html);
-    expect(shape.categoryDepth).toBe(3);
+    expect(shape.categoryDepth).toBe(2);
+    expect(html).toContain('>A</H3>');
+    expect(html).toContain('>E</H3>');
+    expect(html).not.toContain('>B</H3>');
   });
 
   it('emits each bookmark exactly once (no duplicate anchors)', () => {
@@ -158,7 +167,7 @@ describe('assertExportShape — structural conformance', () => {
       { generatedAt: 1_700_000_000 },
     );
     const shape = assertExportShape(html);
-    expect(shape.categoryDepth).toBeLessThanOrEqual(3);
+    expect(shape.categoryDepth).toBeLessThanOrEqual(2);
     expect(html).toContain('首页 | 高德地图'); // friendly brand title fallback
     expect(html).toContain('首页 | GitHub');
   });
