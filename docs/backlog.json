@@ -2255,7 +2255,7 @@
         {
           "type": "grep",
           "path": "src/pages/settings/AboutSection.tsx",
-          "pattern": "线上构建"
+          "pattern": "线上版本"
         },
         {
           "type": "grep",
@@ -2396,235 +2396,305 @@
       ],
       "note": "根因：分类视图沿用门户式堆叠（问候 Hero + 统计卡 + 常用/最近访问条 + 全网热搜榜 + 顶部分类胶囊 + 底部热门标签 + emoji 分类图标），同一批书签重复出现在 4 个区块，与 Editorial Ink 设计系统和两级分类方案割裂（双层 h1、emoji、彩色渐变）。重构：CategoryView 改为浏览器书签文件夹式三块结构——左侧（移动端顶部）分类目录（全部 + 各分类，色点/图标 + 计数，lg 吸顶）、右侧工具条（范围标题 + 数量 + 搜索框，全部视图跨分类过滤，单分类过滤当前分类）、内容区（全部视图按分类编号分段，单分类按二级站点分段；未分类客户端按 siteFolderName 自动分桶为 未分类 › 站点）。移除了 Hero 问候/统计卡、常用/最近访问固定条（含 localStorage 置顶）、最近添加条、全网热搜榜、底部标签栏、emoji 分类图标与 CategoryView.css 私有动画；新增 LibraryPage 在分类模式下隐藏不适用的「排序方式」与「保存为智能集合」。未纳入：跨分类拖拽改分类、从分类视图直接批量打标/删除。"
     },
-  {
-    "id": "CAT-4",
-    "title": "AI 整理失效修复：显式批量任务不受保存时自动化开关门控，分类范围/文案/确认队列引导与未分类归并",
-    "source": "2026-12-31 用户反馈：AI 整理还是不行，不能有效地进行分类和整理",
-    "priority": "P1",
-    "status": "done",
-    "evidence": [
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/config.ts",
-        "pattern": "isModelConfigured"
-      },
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/billing.ts",
-        "pattern": "requireAutomation: false"
-      },
-      {
-        "type": "grep",
-        "path": "functions/api/ai/jobs/[id]/run.ts",
-        "pattern": "requireAutomation: false"
-      },
-      {
-        "type": "grep",
-        "path": "functions/api/ai/overview.ts",
-        "pattern": "uncategorizedBookmarks"
-      },
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/store.ts",
-        "pattern": "LEFT JOIN tags p ON p.id = t.parent_id"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/organize/RunPanel.tsx",
-        "pattern": "uncategorizedBookmarks"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/organize/RunPanel.tsx",
-        "pattern": "等待确认"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/organize/SuggestionReview.tsx",
-        "pattern": "isCategoryRow"
-      },
-      {
-        "type": "grep",
-        "path": "src/lib/categoryGroups.ts",
-        "pattern": "untaggedPlacements"
-      },
-      {
-        "type": "grep",
-        "path": "src/lib/ai-readiness.ts",
-        "pattern": "modelConfigMissing"
-      },
-      {
-        "type": "grep",
-        "path": "src/hooks/queries/organize.ts",
-        "pattern": "Return the FINAL pass job"
-      },
-      {
-        "type": "grep",
-        "path": "tests/category-api.test.ts",
-        "pattern": "per-save automation toggles are off"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/organize/RunPanel.test.tsx",
-        "pattern": "未分类 › 站点"
-      }
-    ],
-    "note": "根因（按影响排序）：(1) 批量整理复用保存路径门控 getEffectiveAiConfig/loadAiConfig（isModelReady 要求 autoTag||autoSummarize），用户只开摘要或两开关全关时，/ai/jobs/:id/run 拿不到 config，分类轨道静默退化为 未分类 › 站点 兜底、模型从未调用；且 categorize/rename 还额外要求 config.autoTag。(2) 默认 autoApplyThreshold=1 时建议只进待确认队列，运行完成却无任何写入，界面缺少明确引导，用户感知为「整理无效」。(3) RunPanel 分类轨道的「未分类」计数误用 untaggedBookmarks（无任何标签），与 resolveCategorizeScope 的「无主分类」口径不一致；补跑后 start() 返回首趟 job id，确认队列按过期 jobId 过滤出现空队列。(4) 已应用的 未分类 › 站点 兜底归属被当作已分类，默认范围不再覆盖，书签卡死在未分类；CategoryView 同时出现两个「未分类」分组。(5) 文案仍写域名兜底标签/三级分组/留在未分类，与 v2 两级方案不符。修复：config 拆出 isModelConfigured 与 loadAiConfig({requireAutomation:false})，批量调用方（run/suggest/alias generation）忽略保存时开关并强制 autoTag=true，保存路径 enrichBookmark 保持原语义；overview 新增 uncategorizedBookmarks 并在 resolveCategorizeScope/overview 中把 未分类 根下的 placement 视为待分类；RunPanel 按轨道取计数、补充「等待确认→全部应用」引导、统一 v2 文案；SuggestionReview 分类语境文案与 aria-label；AiSection/ai-readiness 拆分配置就绪与保存自动化；buildPrimaryCategoryGroups 合并 未分类 根；useOrganizeRun 返回末趟 job。保留默认阈值=1（人工确认，不改默认安全策略）。"
-  },
-  {
-    "id": "CAT-5",
-    "title": "减少分类落入「其他」：领域映射宽松归并 + 提示词将其他降为最后选择 + 缓存版本失效",
-    "source": "2026-12-31 用户反馈：怎么这么多分类到其他的",
-    "priority": "P1",
-    "status": "done",
-    "evidence": [
-      {
-        "type": "grep",
-        "path": "shared/categoryScheme.ts",
-        "pattern": "resolveModelDomain"
-      },
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/engine.ts",
-        "pattern": "resolveModelDomain"
-      },
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/prompt.ts",
-        "pattern": "「其他」是最后选择"
-      },
-      {
-        "type": "grep",
-        "path": "functions/_lib/ai/prompt.ts",
-        "pattern": "2026-12-31.2"
-      },
-      {
-        "type": "grep",
-        "path": "tests/category-scheme.test.ts",
-        "pattern": "resolveModelDomain tolerates"
-      },
-      {
-        "type": "grep",
-        "path": "tests/categorize-engine.test.ts",
-        "pattern": "loosely maps annotated"
-      },
-      {
-        "type": "grep",
-        "path": "docs/CATEGORY-SCHEME.md",
-        "pattern": "resolveModelDomain"
-      }
-    ],
-    "note": "根因：(1) 分类提示词写「拿不准时选「其他」」且「其他」描述为「无法归入以上领域」，分类轨道不抓正文只凭标题/网址/描述，模型信息不足时保守地大量选「其他」；(2) canonicalDomain 只做精确别名匹配，模型输出的带注释/未收录写法（「开发技术（编程）」「AI工具」「开发工具」「新闻资讯」「生活服务」等）全部静默落到 其他；(3) 旧答案被 ai:cat 缓存复用。修复：shared/categoryScheme 扩充常见模型同义词并新增 resolveModelDomain（精确→去括号注释→最长别名前缀/包含匹配；canonicalDomain 保持严格供导入导出），引擎 pickedDomain 与反馈改名改用宽松映射；提示词将「其他」明确为最后选择，信息不足时选最接近领域并降低 confidence/needsReview，补充知乎/B 站/Notion 等示例，常见站点类型提示；CATEGORIZE_PROMPT_VERSION → 2026-12-31.2 使旧缓存整体失效；docs/CATEGORY-SCHEME.md 同步。"
-  },
-  {
-    "id": "UI-IA-1",
-    "title": "UI 信息架构重造：统一 PAGE_META、首页按任务优先级重排、书签库页内分区条、移动端底部栏纳入 AI 整理、设置分区归组、收件箱徽标口径对齐",
-    "source": "2026-12-31 用户请求：以产品经理视角对首页到各功能页面做整体重造（信息架构、页面层级、操作流程、视觉排列）",
-    "priority": "P1",
-    "status": "done",
-    "evidence": [
-      {
-        "type": "grep",
-        "path": "src/lib/pageMeta.ts",
-        "pattern": "export const PAGE_META"
-      },
-      {
-        "type": "grep",
-        "path": "src/lib/pageMeta.test.ts",
-        "pattern": "single source of truth"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/Sidebar.tsx",
-        "pattern": "PAGE_META.libraryInbox"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/Sidebar.tsx",
-        "pattern": "按标签浏览"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/Sidebar.test.tsx",
-        "pattern": "exact inbox-scope count"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/MobileTabBar.tsx",
-        "pattern": "to: '/organize'"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/MobileTabBar.test.tsx",
-        "pattern": "AI 整理 a mobile entry point"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/TopBar.tsx",
-        "pattern": "打开命令面板"
-      },
-      {
-        "type": "grep",
-        "path": "src/components/layout/TopBar.test.tsx",
-        "pattern": "command palette discoverability"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/DashboardPage.tsx",
-        "pattern": "setQuickAddOpen\\(true\\)"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/DashboardPage.tsx",
-        "pattern": "title=\"待处理\""
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/DashboardPage.tsx",
-        "pattern": "更多工具"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/DashboardPage.test.tsx",
-        "pattern": "orders the six sections"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/LibraryPage.tsx",
-        "pattern": "function ScopeTabs"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/SettingsPage.tsx",
-        "pattern": "SECTION_GROUPS"
-      },
-      {
-        "type": "grep",
-        "path": "src/pages/SettingsPage.test.tsx",
-        "pattern": "groups the 13 panes"
-      },
-      {
-        "type": "grep",
-        "path": "functions/api/stats.ts",
-        "pattern": "AS inbox"
-      },
-      {
-        "type": "grep",
-        "path": "shared/types.ts",
-        "pattern": "inbox: number"
-      },
-      {
-        "type": "grep",
-        "path": "tests/stats.test.ts",
-        "pattern": "inbox scope parity"
-      },
-      {
-        "type": "grep",
-        "path": "docs/UI-IA-REDESIGN.md",
-        "pattern": "逐页重造清单"
-      }
-    ],
-    "note": "根因：(1) 首页主按钮「添加书签」跳收件箱而非打开 QuickAdd；「需要你处理」把回收站/归档当待办，待分类缺失；「快捷入口」与侧栏重复。(2) 侧栏收件箱徽标用 stats.untagged（含已归档）与 inbox scope 口径不一致；分组中英双语且标签树组与标签管理页重名。(3) 书签库 5 分区只能经侧栏切换；移动端底部栏无 AI 整理入口。(4) 设置 13 分区平铺，移动端横向滚动。(5) 页头 eyebrow/index 各页硬编码且缺号，与侧栏顺序不一致。修复：新增 src/lib/pageMeta.ts（PAGE_META 16 项 + SCOPE_PAGE_KEY）作为侧栏/页头/标题单一事实源并接入 12 个页面；GET /api/stats 新增 inbox（活、未归档、无标签）与 inbox scope 严格同口径，Sidebar/Dashboard 改读 stats.inbox；首页重排为 待处理（收件箱/待分类/AI 整理）→ 书签体检 → 最近添加 → 书签库构成（全部/收藏/已归档/回收站）→ 热门标签 → 更多工具，Hero 主按钮打开 QuickAdd；LibraryPage 新增 ScopeTabs 页内分区条；MobileTabBar 改为 概览/书签/＋/整理/标签；TopBar 搜索占位符改自然语言并新增可见命令面板按钮；SettingsPage 13 分区归为 4 组 + 移动端 Select；侧栏分组标题改纯中文、标签树组更名「按标签浏览」。全部路由/深链/写操作/快捷键保留，未删减任何核心能力；BUILD_VERSION → 2026-12-31-ui-ia-redesign；方案文档 docs/UI-IA-REDESIGN.md。"
-  }
+    {
+      "id": "CAT-4",
+      "title": "AI 整理失效修复：显式批量任务不受保存时自动化开关门控，分类范围/文案/确认队列引导与未分类归并",
+      "source": "2026-12-31 用户反馈：AI 整理还是不行，不能有效地进行分类和整理",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/config.ts",
+          "pattern": "isModelConfigured"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/billing.ts",
+          "pattern": "requireAutomation: false"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/ai/jobs/[id]/run.ts",
+          "pattern": "requireAutomation: false"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/ai/overview.ts",
+          "pattern": "uncategorizedBookmarks"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/store.ts",
+          "pattern": "LEFT JOIN tags p ON p.id = t.parent_id"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/RunPanel.tsx",
+          "pattern": "uncategorizedBookmarks"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/RunPanel.tsx",
+          "pattern": "等待确认"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/SuggestionReview.tsx",
+          "pattern": "isCategoryRow"
+        },
+        {
+          "type": "grep",
+          "path": "src/lib/categoryGroups.ts",
+          "pattern": "untaggedPlacements"
+        },
+        {
+          "type": "grep",
+          "path": "src/lib/ai-readiness.ts",
+          "pattern": "modelConfigMissing"
+        },
+        {
+          "type": "grep",
+          "path": "src/hooks/queries/organize.ts",
+          "pattern": "Return the FINAL pass job"
+        },
+        {
+          "type": "grep",
+          "path": "tests/category-api.test.ts",
+          "pattern": "per-save automation toggles are off"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/RunPanel.test.tsx",
+          "pattern": "未分类 › 站点"
+        }
+      ],
+      "note": "根因（按影响排序）：(1) 批量整理复用保存路径门控 getEffectiveAiConfig/loadAiConfig（isModelReady 要求 autoTag||autoSummarize），用户只开摘要或两开关全关时，/ai/jobs/:id/run 拿不到 config，分类轨道静默退化为 未分类 › 站点 兜底、模型从未调用；且 categorize/rename 还额外要求 config.autoTag。(2) 默认 autoApplyThreshold=1 时建议只进待确认队列，运行完成却无任何写入，界面缺少明确引导，用户感知为「整理无效」。(3) RunPanel 分类轨道的「未分类」计数误用 untaggedBookmarks（无任何标签），与 resolveCategorizeScope 的「无主分类」口径不一致；补跑后 start() 返回首趟 job id，确认队列按过期 jobId 过滤出现空队列。(4) 已应用的 未分类 › 站点 兜底归属被当作已分类，默认范围不再覆盖，书签卡死在未分类；CategoryView 同时出现两个「未分类」分组。(5) 文案仍写域名兜底标签/三级分组/留在未分类，与 v2 两级方案不符。修复：config 拆出 isModelConfigured 与 loadAiConfig({requireAutomation:false})，批量调用方（run/suggest/alias generation）忽略保存时开关并强制 autoTag=true，保存路径 enrichBookmark 保持原语义；overview 新增 uncategorizedBookmarks 并在 resolveCategorizeScope/overview 中把 未分类 根下的 placement 视为待分类；RunPanel 按轨道取计数、补充「等待确认→全部应用」引导、统一 v2 文案；SuggestionReview 分类语境文案与 aria-label；AiSection/ai-readiness 拆分配置就绪与保存自动化；buildPrimaryCategoryGroups 合并 未分类 根；useOrganizeRun 返回末趟 job。保留默认阈值=1（人工确认，不改默认安全策略）。"
+    },
+    {
+      "id": "CAT-5",
+      "title": "减少分类落入「其他」：领域映射宽松归并 + 提示词将其他降为最后选择 + 缓存版本失效",
+      "source": "2026-12-31 用户反馈：怎么这么多分类到其他的",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "shared/categoryScheme.ts",
+          "pattern": "resolveModelDomain"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/engine.ts",
+          "pattern": "resolveModelDomain"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/prompt.ts",
+          "pattern": "「其他」是最后选择"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/ai/prompt.ts",
+          "pattern": "2026-12-31.2"
+        },
+        {
+          "type": "grep",
+          "path": "tests/category-scheme.test.ts",
+          "pattern": "resolveModelDomain tolerates"
+        },
+        {
+          "type": "grep",
+          "path": "tests/categorize-engine.test.ts",
+          "pattern": "loosely maps annotated"
+        },
+        {
+          "type": "grep",
+          "path": "docs/CATEGORY-SCHEME.md",
+          "pattern": "resolveModelDomain"
+        }
+      ],
+      "note": "根因：(1) 分类提示词写「拿不准时选「其他」」且「其他」描述为「无法归入以上领域」，分类轨道不抓正文只凭标题/网址/描述，模型信息不足时保守地大量选「其他」；(2) canonicalDomain 只做精确别名匹配，模型输出的带注释/未收录写法（「开发技术（编程）」「AI工具」「开发工具」「新闻资讯」「生活服务」等）全部静默落到 其他；(3) 旧答案被 ai:cat 缓存复用。修复：shared/categoryScheme 扩充常见模型同义词并新增 resolveModelDomain（精确→去括号注释→最长别名前缀/包含匹配；canonicalDomain 保持严格供导入导出），引擎 pickedDomain 与反馈改名改用宽松映射；提示词将「其他」明确为最后选择，信息不足时选最接近领域并降低 confidence/needsReview，补充知乎/B 站/Notion 等示例，常见站点类型提示；CATEGORIZE_PROMPT_VERSION → 2026-12-31.2 使旧缓存整体失效；docs/CATEGORY-SCHEME.md 同步。"
+    },
+    {
+      "id": "UI-IA-1",
+      "title": "UI 信息架构重造：统一 PAGE_META、首页按任务优先级重排、书签库页内分区条、移动端底部栏纳入 AI 整理、设置分区归组、收件箱徽标口径对齐",
+      "source": "2026-12-31 用户请求：以产品经理视角对首页到各功能页面做整体重造（信息架构、页面层级、操作流程、视觉排列）",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "src/lib/pageMeta.ts",
+          "pattern": "export const PAGE_META"
+        },
+        {
+          "type": "grep",
+          "path": "src/lib/pageMeta.test.ts",
+          "pattern": "single source of truth"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/Sidebar.tsx",
+          "pattern": "PAGE_META.libraryInbox"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/Sidebar.tsx",
+          "pattern": "按标签浏览"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/Sidebar.test.tsx",
+          "pattern": "exact inbox-scope count"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/MobileTabBar.tsx",
+          "pattern": "to: '/organize'"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/MobileTabBar.test.tsx",
+          "pattern": "AI 整理 a mobile entry point"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/TopBar.tsx",
+          "pattern": "打开命令面板"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/layout/TopBar.test.tsx",
+          "pattern": "command palette discoverability"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/DashboardPage.tsx",
+          "pattern": "setQuickAddOpen\\(true\\)"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/DashboardPage.tsx",
+          "pattern": "title=\"待处理\""
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/DashboardPage.tsx",
+          "pattern": "更多工具"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/DashboardPage.test.tsx",
+          "pattern": "orders the six sections"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/LibraryPage.tsx",
+          "pattern": "function ScopeTabs"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/SettingsPage.tsx",
+          "pattern": "SECTION_GROUPS"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/SettingsPage.test.tsx",
+          "pattern": "groups the 13 panes"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/stats.ts",
+          "pattern": "AS inbox"
+        },
+        {
+          "type": "grep",
+          "path": "shared/types.ts",
+          "pattern": "inbox: number"
+        },
+        {
+          "type": "grep",
+          "path": "tests/stats.test.ts",
+          "pattern": "inbox scope parity"
+        },
+        {
+          "type": "grep",
+          "path": "docs/UI-IA-REDESIGN.md",
+          "pattern": "逐页重造清单"
+        }
+      ],
+      "note": "根因：(1) 首页主按钮「添加书签」跳收件箱而非打开 QuickAdd；「需要你处理」把回收站/归档当待办，待分类缺失；「快捷入口」与侧栏重复。(2) 侧栏收件箱徽标用 stats.untagged（含已归档）与 inbox scope 口径不一致；分组中英双语且标签树组与标签管理页重名。(3) 书签库 5 分区只能经侧栏切换；移动端底部栏无 AI 整理入口。(4) 设置 13 分区平铺，移动端横向滚动。(5) 页头 eyebrow/index 各页硬编码且缺号，与侧栏顺序不一致。修复：新增 src/lib/pageMeta.ts（PAGE_META 16 项 + SCOPE_PAGE_KEY）作为侧栏/页头/标题单一事实源并接入 12 个页面；GET /api/stats 新增 inbox（活、未归档、无标签）与 inbox scope 严格同口径，Sidebar/Dashboard 改读 stats.inbox；首页重排为 待处理（收件箱/待分类/AI 整理）→ 书签体检 → 最近添加 → 书签库构成（全部/收藏/已归档/回收站）→ 热门标签 → 更多工具，Hero 主按钮打开 QuickAdd；LibraryPage 新增 ScopeTabs 页内分区条；MobileTabBar 改为 概览/书签/＋/整理/标签；TopBar 搜索占位符改自然语言并新增可见命令面板按钮；SettingsPage 13 分区归为 4 组 + 移动端 Select；侧栏分组标题改纯中文、标签树组更名「按标签浏览」。全部路由/深链/写操作/快捷键保留，未删减任何核心能力；BUILD_VERSION → 2026-12-31-ui-ia-redesign；方案文档 docs/UI-IA-REDESIGN.md。"
+    },
+    {
+      "id": "VER-2",
+      "title": "关于页版本信息优化：拆分应用版本 / 线上版本 / 本地版本，新增一致性状态与刷新入口，版本常量收敛到 shared/build.ts",
+      "source": "2027-01-01 用户反馈：版本 1.0.0 能不能优化下，线上版本多少，本地版本多少",
+      "priority": "P2",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "shared/build.ts",
+          "pattern": "export const APP_VERSION"
+        },
+        {
+          "type": "grep",
+          "path": "shared/build.ts",
+          "pattern": "export const BUILD_VERSION"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/health.ts",
+          "pattern": "version: APP_VERSION"
+        },
+        {
+          "type": "grep",
+          "path": "src/hooks/queries/appHealth.ts",
+          "pattern": "staleTime: 60_000"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.tsx",
+          "pattern": "本地版本"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.tsx",
+          "pattern": "与线上一致"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.tsx",
+          "pattern": "与线上不一致"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/AboutSection.test.tsx",
+          "pattern": "version identity"
+        },
+        {
+          "type": "grep",
+          "path": "tests/build-identity.test.ts",
+          "pattern": "keeps package.json version in sync"
+        },
+        {
+          "type": "grep",
+          "path": "tests/health.test.ts",
+          "pattern": "r.version"
+        },
+        {
+          "type": "grep",
+          "path": "vite.config.ts",
+          "pattern": "__APP_BUILD__"
+        },
+        {
+          "type": "grep",
+          "path": "package.json",
+          "pattern": "\"version\": \"1.1.0\""
+        }
+      ],
+      "note": "根因：关于页「版本」是 package.json 里从未变动的 1.0.0，既不能回答线上跑的是哪个版本，也不能回答当前页面加载的是哪个版本。修复：新增 shared/build.ts 作为唯一事实源（APP_VERSION=1.1.0 同步 package.json、BUILD_VERSION=2027-01-01-about-version），vite 定义 __APP_VERSION__/__APP_BUILD__/__APP_COMMIT__ 并烘焙进前端产物，functions/_lib/health.ts 复用同一常量并在 /api/health 新增 version 字段；AboutSection 重排为 应用版本(v1.1.0) / 线上版本(version + build，来自 /api/health) / 本地版本(version + build + 构建提交，来自当前 bundle) / 版本状态(与线上一致 positive；不一致 caution + 刷新页面 + 重新检查；无法确认 neutral)；appHealth staleTime 5min→60s；vitest.ui.config 复用 shared/build 常量；新增 tests/build-identity.test.ts 防止 package.json 与 APP_VERSION 漂移。"
+    }
   ]
 }

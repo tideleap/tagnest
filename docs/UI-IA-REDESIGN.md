@@ -157,6 +157,19 @@
 ### 5.13 非导航页
 - `AuthPage`（登录/注册）、`SharePage`（`/s/:slug` 公开分享）、`ShareTargetPage`、`NotFoundPage`：不在 IA 导航内，**保持不变**。
 
+### 5.14 设置 › 关于 `AboutSection.tsx`（版本信息）
+
+旧版只有一行静态「版本 1.0.0」（`package.json` 里从未变动的数字）+「线上构建」+「GitHub 提交」，既回答不了"线上现在跑的是哪个版本"，也回答不了"我当前页面加载的是哪个版本"。
+
+| 行 | 数据来源 | 说明 |
+| --- | --- | --- |
+| 应用版本 | `shared/build.ts` `APP_VERSION`（`1.1.0`，与 `package.json` 同步） | 语义化版本，功能发布升 minor、仅修复升 patch |
+| 线上版本 | `/api/health` 的 `version` + `build`（`2027-01-01-about-version`） | 线上部署此刻真正在跑的版本 |
+| 本地版本 | 前端产物内置 `__APP_VERSION__` + `__APP_BUILD__` + `__APP_COMMIT__` | 当前浏览器加载的这份 JS/CSS 的版本与构建提交 |
+| 版本状态 | 比较本地 build（及 commit）与线上 build（及 commit） | `与线上一致`（positive）/ `与线上不一致`（caution，附「刷新页面」与「重新检查」，提示可能是旧缓存或尚未部署）/ `无法确认`（健康检查不可达）/ `检查中` |
+
+配套改动：`shared/build.ts` 成为前后端共用的唯一版本事实源（`functions/_lib/health.ts` 复用 `BUILD_VERSION` 并在 `/api/health` 新增 `version` 字段；`vite.config.ts` 烘焙 `__APP_BUILD__`）；`useAppHealth` 的 `staleTime` 由 5 分钟降为 60 秒，避免陈旧缓存掩盖不一致；`tests/build-identity.test.ts` 断言 `package.json` 与 `APP_VERSION` 不漂移。
+
 ---
 
 ## 6. 关键操作流程 before / after

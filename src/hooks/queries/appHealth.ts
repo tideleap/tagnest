@@ -14,6 +14,8 @@ export interface AppHealth {
   status: 'ok' | 'degraded';
   checks: Record<string, string>;
   timestamp: string;
+  /** Semantic app version reported by the live deployment (absent on older builds). */
+  version?: string;
   build: string;
   commit: string | null;
   branch: string | null;
@@ -23,7 +25,9 @@ export function useAppHealth() {
   return useQuery({
     queryKey: keys.appHealth,
     queryFn: () => api.get<AppHealth>('/health'),
-    staleTime: 5 * 60_000,
+    // Short freshness window: the About panel compares this against the build
+    // baked into the loaded bundle, so a stale cache would hide a mismatch.
+    staleTime: 60_000,
     retry: false,
   });
 }

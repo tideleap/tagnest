@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { APP_VERSION, BUILD_VERSION } from './shared/build';
 
 // Front-end component tests run in a DOM environment (happy-dom) with
 // @testing-library/react. They exercise real components — the theme picker,
@@ -10,9 +11,12 @@ import { defineConfig } from 'vitest/config';
 // the backend suite (`tests/**/*.test.ts`, see vitest.backend.config.ts).
 export default defineConfig({
   // Mirror the build-time constants injected by vite.config.ts so components
-  // that read them (Settings → About) behave identically under test.
+  // that read them (Settings → About) behave identically under test. Version
+  // and build marker come from shared/build.ts (same source as the app);
+  // only the commit is a fixed fixture.
   define: {
-    __APP_VERSION__: JSON.stringify('1.0.0'),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_BUILD__: JSON.stringify(BUILD_VERSION),
     __APP_COMMIT__: JSON.stringify('abcdef1234567890abcdef1234567890abcdef12'),
   },
   resolve: {

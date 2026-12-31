@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { APP_VERSION, BUILD_VERSION as SHARED_BUILD_VERSION } from '../../shared/build';
 
 /**
  * Build/version marker surfaced by `/api/health` so the live deployment can be
@@ -6,14 +7,20 @@ import type { Env } from './env';
  * instead of inferring it from CI status. Bumped on each deploy that must be
  * distinguishable. Because it is committed ON TOP of the change under test, a
  * live marker proves that change (and everything before it) is live.
+ *
+ * The value itself lives in `shared/build.ts` so the frontend bundle can bake
+ * the same marker (`__APP_BUILD__`) and the About panel can tell whether the
+ * page you are looking at matches the deployment that is actually live.
  */
-export const BUILD_VERSION = '2026-12-31-ui-ia-redesign';
+export const BUILD_VERSION = SHARED_BUILD_VERSION;
 
 export interface HealthReport {
   status: 'ok' | 'degraded';
   /** Per-component readiness: 'ok' | 'missing' | 'error: <detail>'. */
   checks: Record<string, string>;
   timestamp: string;
+  /** Semantic app version (see shared/build.ts APP_VERSION). */
+  version: string;
   /** Build marker identifying the deployed code (see BUILD_VERSION). */
   build: string;
   /** Git commit of the live deployment (Cloudflare Pages runtime var), if known. */
@@ -52,6 +59,7 @@ export async function probeHealth(env: Env): Promise<HealthReport> {
     status: degraded ? 'degraded' : 'ok',
     checks,
     timestamp: new Date().toISOString(),
+    version: APP_VERSION,
     build: BUILD_VERSION,
     commit,
     branch,

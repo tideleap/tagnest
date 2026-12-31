@@ -2,38 +2,37 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+import { APP_VERSION, BUILD_VERSION } from './shared/build';
 
 /**
  * Build identity baked into the bundle so the About panel can show the exact
- * version/commit that produced the assets it is rendering. CI sets GITHUB_SHA
- * to the commit being deployed; locally we fall back to git HEAD (and to an
- * empty string when git is unavailable, e.g. a tarball build).
+ * version / build marker / commit that produced the assets it is rendering,
+ * and compare them with what `/api/health` reports for the live deployment.
+ *
+ * `APP_VERSION` and `BUILD_VERSION` come from `shared/build.ts` (the same
+ * module the Pages Functions runtime imports), so the two sides can never
+ * disagree about what a given build is called. CI sets GITHUB_SHA to the
+ * commit being deployed; locally we fall back to git HEAD (and to an empty
+ * string when git is unavailable, e.g. a tarball build).
  */
-function buildIdentity(): { version: string; commit: string } {
-  const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
-    version?: string;
-  };
-  let commit = process.env.GITHUB_SHA?.trim() ?? '';
-  if (!commit) {
-    try {
-      commit = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
-        .toString()
-        .trim();
-    } catch {
-      commit = '';
-    }
+function buildCommit(): string {
+  const fromCi = process.env.GITHUB_SHA?.trim() ?? '';
+  if (fromCi) return fromCi;
+  try {
+    return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return '';
   }
-  return { version: pkg.version ?? '0.0.0', commit };
 }
 
-const identity = buildIdentity();
+const commit = buildCommit();
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(identity.version),
-    __APP_COMMIT__: JSON.stringify(identity.commit),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_BUILD__: JSON.stringify(BUILD_VERSION),
+    __APP_COMMIT__: JSON.stringify(commit),
   },
   plugins: [react(), tailwindcss()],
 
