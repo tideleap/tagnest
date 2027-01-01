@@ -2691,10 +2691,247 @@
         {
           "type": "grep",
           "path": "package.json",
-          "pattern": "\"version\": \"1.1.0\""
+          "pattern": "\"version\": \"1.2.0\""
         }
       ],
       "note": "根因：关于页「版本」是 package.json 里从未变动的 1.0.0，既不能回答线上跑的是哪个版本，也不能回答当前页面加载的是哪个版本。修复：新增 shared/build.ts 作为唯一事实源（APP_VERSION=1.1.0 同步 package.json、BUILD_VERSION=2027-01-01-about-version），vite 定义 __APP_VERSION__/__APP_BUILD__/__APP_COMMIT__ 并烘焙进前端产物，functions/_lib/health.ts 复用同一常量并在 /api/health 新增 version 字段；AboutSection 重排为 应用版本(v1.1.0) / 线上版本(version + build，来自 /api/health) / 本地版本(version + build + 构建提交，来自当前 bundle) / 版本状态(与线上一致 positive；不一致 caution + 刷新页面 + 重新检查；无法确认 neutral)；appHealth staleTime 5min→60s；vitest.ui.config 复用 shared/build 常量；新增 tests/build-identity.test.ts 防止 package.json 与 APP_VERSION 漂移。"
+    },
+    {
+      "id": "FE-1",
+      "title": "统一调度骨架：scheduled_jobs 台账、/api/jobs/tick 内部入口（x-scheduler-key）、四类到期任务（订阅/备份/快照/链接巡检）与 /api/scheduled 查询",
+      "source": "docs/FEATURE-GAP-2027.md §6 FE-1（P0）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "migrations/0030_scheduler.sql"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/scheduler.ts",
+          "pattern": "export async function runTick"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/jobs/tick.ts",
+          "pattern": "scheduler_unconfigured"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/scheduled/index.ts",
+          "pattern": "scheduled_jobs"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/feed-due.ts",
+          "pattern": "export async function refreshDueFeeds"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/backup-run.ts",
+          "pattern": "export async function runBackupsForUser"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/health.ts",
+          "pattern": "scheduler: env.SCHEDULER_SECRET"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/migrate.mjs",
+          "pattern": "0030_scheduler.sql"
+        },
+        {
+          "type": "grep",
+          "path": "tests/scheduler.test.ts",
+          "pattern": "rejects a wrong or missing key"
+        }
+      ],
+      "note": "迁移 0030 新建 scheduled_jobs（user_id+kind 唯一，记录 last_run_at/last_status/detail/next_run_at）；functions/_lib/scheduler.ts 统一四类任务：feeds（每小时到期刷新，复用 feed-due.ts）、backup（按 daily/weekly 窗口，复用 backup-run.ts）、snapshots（7 天以上未更新快照，每用户每轮 1 条）、link_health（每 6 小时到期探测，复用 probeBookmarks 并把结果写入 health_* 列）；functions/api/jobs/tick.ts 仅接受 x-scheduler-key（timingSafeEqual），未配置 SCHEDULER_SECRET 返回 503，错误返回 401；每次执行写台账并返回 { ranAt, ran, counts }；/api/scheduled 返回本人各任务最近状态；/api/health 暴露 scheduler: configured|unconfigured。因 Pages Functions 无 cron，外部定时器（Cron Trigger / 任何能发 POST 的调度器）调用 /api/jobs/tick 即可驱动，未配置时功能静默停用。"
+    },
+    {
+      "id": "FE-2",
+      "title": "正文持久化与页内检索：content_text 抓取落库、/api/bookmarks/[id]/content、回填接口、搜索运算符 is:/after:/has: 与片段高亮",
+      "source": "docs/FEATURE-GAP-2027.md §6 FE-2（P0）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "migrations/0031_content_health.sql"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/page-content.ts",
+          "pattern": "captureAndStoreBookmarkContent"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/bookmarks/[id]/content.ts",
+          "pattern": "content_unavailable"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/bookmarks/content/backfill.ts",
+          "pattern": "remaining"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/db.ts",
+          "pattern": "buildSearchSnippet"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/db.ts",
+          "pattern": "is:"
+        },
+        {
+          "type": "grep",
+          "path": "tests/search-operators.test.ts",
+          "pattern": "after:"
+        },
+        {
+          "type": "grep",
+          "path": "tests/page-content.test.ts",
+          "pattern": "CONTENT_MAX_CHARS"
+        },
+        {
+          "type": "grep",
+          "path": "scripts/migrate.mjs",
+          "pattern": "0031_content_health.sql"
+        },
+        {
+          "type": "grep",
+          "path": "tests/db.test.ts",
+          "pattern": "b.content_text"
+        }
+      ],
+      "note": "迁移 0031 为 bookmarks 增加 content_text/content_fetched_at/health_status/health_http/health_checked_at，并以 content_text 重建 bookmarks_fts（trigram，含 rebuild 回填与 WHEN 触发器）；page-content.ts 负责抓取（SSRF 拦截、600KB 上限、20k 字符截断、<20 字视为失败）并写入正文；[id]/content 提供 GET 读取与 POST 抓取，backfill 按需批量回填（默认 8 条、上限 20、并发 3）；parseSearchQuery 支持 is:favorite|archived|inbox|untagged、after:YYYY-MM-DD、has:snapshot|content，非法值回退为普通 token 保持兼容；LIKE 检索覆盖 content_text；搜索结果由 attachSearchSnippets 返回 searchSnippet，Bookmark 增加 hasContent 等可选字段。"
+    },
+    {
+      "id": "FE-3",
+      "title": "失效链接巡检闭环：探测结果落库、健康报告列出失效/存疑链接、组织页内处置（移入回收站）",
+      "source": "docs/FEATURE-GAP-2027.md §6 FE-3（P0）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "functions/_lib/healthcheck.ts",
+          "pattern": "recordProbeResults"
+        },
+        {
+          "type": "grep",
+          "path": "functions/_lib/healthcheck.ts",
+          "pattern": "deadLinks"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/bookmarks/health/probe.ts",
+          "pattern": "recordProbeResults"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/HealthPanel.tsx",
+          "pattern": "已记录的问题链接"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/HealthPanel.tsx",
+          "pattern": "移入回收站"
+        },
+        {
+          "type": "grep",
+          "path": "src/components/organize/HealthPanel.tsx",
+          "pattern": "不会自动处理"
+        },
+        {
+          "type": "grep",
+          "path": "tests/healthcheck.test.ts",
+          "pattern": "FE-3 probe persistence"
+        }
+      ],
+      "note": "probe 端点把每条结果写回 bookmarks.health_status/health_http/health_checked_at（受隐私过滤约束），失败仅告警不影响响应；buildHealthReport 返回 deadLinks / suspectLinks（上限 100）与 checkedCount；HealthPanel 新增「已记录的问题链接」区块，列出失效链接并允许逐条移入回收站，存疑链接仅提示不自动处理；探测候选由 scheduler 的 link_health 任务按 health_checked_at 最早优先选取(每用户 8 条)，未检查过的优先，形成持续巡检闭环。"
+    },
+    {
+      "id": "FE-4",
+      "title": "迁移导入适配：Pocket / Raindrop / Omnivore 画像识别、字段映射预览与 description/note/is_archived 落库",
+      "source": "docs/FEATURE-GAP-2027.md §6 FE-4（P0）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "grep",
+          "path": "functions/_lib/import-parsers.ts",
+          "pattern": "export function detectImportProfile"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/import/preview.ts",
+          "pattern": "detected: profile"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/import/commit.ts",
+          "pattern": "item.isArchived"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/ImportPage.tsx",
+          "pattern": "preview.detected.label"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/ImportPage.tsx",
+          "pattern": "字段映射"
+        },
+        {
+          "type": "grep",
+          "path": "tests/import-profiles.test.ts",
+          "pattern": "omnivore"
+        }
+      ],
+      "note": "解析器识别 Pocket CSV/HTML、Raindrop CSV、Omnivore JSON 与 TagNest/通用 JSON/CSV/HTML，映射 description/excerpt/summary、note/notes、status/archived/is_archived（Pocket archived、Omnivore archive/unread 等）；preview 额外返回 detected、mapping、newCount（扣除重复后的实际新增数）；commit 写入 description(≤2000)、note(≤20000) 与 is_archived；ImportPage 展示 4 列统计（共解析/将新增/重复/无效）、识别画像与可折叠字段映射表。"
+    },
+    {
+      "id": "FE-5",
+      "title": "Markdown / Obsidian 导出包：frontmatter + 正文可选、zip 打包、index 索引与设置页/导入页入口",
+      "source": "docs/FEATURE-GAP-2027.md §6 FE-5（P0）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        {
+          "type": "file",
+          "path": "functions/_lib/zip.ts"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/export.ts",
+          "pattern": "renderMarkdownZip"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/export.ts",
+          "pattern": "markdownSlug"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/settings/StorageSection.tsx",
+          "pattern": "Markdown / Obsidian"
+        },
+        {
+          "type": "grep",
+          "path": "src/pages/ImportPage.tsx",
+          "pattern": "Markdown / Obsidian 包"
+        },
+        {
+          "type": "grep",
+          "path": "tests/export-markdown.test.ts",
+          "pattern": "0xcbf43926"
+        }
+      ],
+      "note": "functions/_lib/zip.ts 实现零依赖 STORE 方式 zip（UTF-8 文件名、标准 CRC32、DOS 时间、中央目录 + EOCD）；export 新增 format=md：每条书签生成带 YAML frontmatter（title/url/created/updated/tags/collections/favorite/archived/snapshot）的 .md，文件名由 markdownSlug 生成（保留中日韩字符、去非法字符、附加 id 前 8 位防冲突），includeContent 默认对 md 开启以附带正文；集合写入 index.md；输出 application/zip；StorageSection 增加格式选项与「包含已抓取的正文」开关，ImportPage 导出区新增入口；单次最多 10000 条。"
     }
   ]
 }

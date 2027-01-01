@@ -175,14 +175,17 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
                    (id, user_id, url, url_key, title, description, favicon_url, cover_url, note,
                     ai_summary, is_favorite, is_archived, visit_count, last_visited_at,
                     snapshot_key, snapshot_keys, created_at, updated_at, deleted_at)
-                 VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, NULL, NULL, 0, 0, 0, NULL, ?, ?, ?, ?, NULL)`,
+                 VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 0, ?, 0, NULL, ?, ?, ?, ?, NULL)`,
               ).bind(
                 plan.bookmarkId,
                 userId,
                 item.url,
                 key,
                 (item.title || titleFallback(item.url)).slice(0, 300),
+                item.description ? String(item.description).slice(0, 2000) : null,
                 faviconFor(item.url),
+                item.note ? String(item.note).slice(0, 20000) : null,
+                item.isArchived ? 1 : 0,
                 // Y4: carry snapshot references from a TagNest→TagNest migration
                 // package. `merge`/`skip` paths leave the existing bookmark's
                 // snapshots untouched on purpose (see docs/EXPORT-SCHEMA.md).

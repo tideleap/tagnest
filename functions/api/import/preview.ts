@@ -3,7 +3,7 @@ import type { Env, RequestData } from '../../_lib/env';
 import { requireUserId } from '../../_lib/auth';
 import { ApiException, badRequestCode, json, tooLarge } from '../../_lib/http';
 import { isoFromNow, nowIso, randomToken } from '../../_lib/ids';
-import { detectSource, parseBySource } from '../../_lib/import-parsers';
+import { detectImportProfile, detectSource, parseBySource } from '../../_lib/import-parsers';
 import { decodeUploadBytes } from '../../_lib/encoding';
 import { urlKey } from '../../_lib/urlkey';
 import { createLogger } from '../../_lib/logger';
@@ -238,6 +238,8 @@ async function handle(
   }));
 
   const duplicates = previewItems.filter((i) => i.duplicate).length + selfDuplicates;
+  const duplicateInUnique = previewItems.filter((i) => i.duplicate).length;
+  const { profile, mapping } = detectImportProfile(fileName, text, source);
   const folders = [
     ...new Set(unique.flatMap((i) => i.folderPath).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
@@ -268,6 +270,9 @@ async function handle(
     invalid: parsed.invalid,
     folders: folders.slice(0, 200),
     sample: previewItems.slice(0, SAMPLE_SIZE),
+    detected: profile,
+    mapping,
+    newCount: Math.max(0, unique.length - duplicateInUnique),
   });
 }
 

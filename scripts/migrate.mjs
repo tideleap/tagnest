@@ -155,6 +155,15 @@ const MIGRATION_PROBES = {
   // idempotent, so recording-and-skipping is safe once the column exists.
   '0026_tag_pending_status.sql':
     `SELECT COUNT(*) AS present FROM pragma_table_info('tags') WHERE name='status'`,
+  // 0030 creates scheduled_jobs (IF NOT EXISTS). Probe the table.
+  '0030_scheduler.sql':
+    `SELECT COUNT(*) AS present FROM sqlite_master WHERE type='table' AND name='scheduled_jobs'`,
+  // 0031 adds content/health columns to bookmarks via ALTER (not idempotent)
+  // and rebuilds bookmarks_fts (+triggers) with content_text. Probe the first
+  // added column as the "already applied" marker; the FTS rebuild is only
+  // needed once and is intentionally gated behind this probe.
+  '0031_content_health.sql':
+    `SELECT COUNT(*) AS present FROM pragma_table_info('bookmarks') WHERE name='content_text'`,
 };
 
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS _d1_migrations (

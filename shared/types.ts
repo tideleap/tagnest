@@ -127,6 +127,16 @@ export interface Bookmark {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  /** True when captured page text is stored for in-page search / reading (FE-2). */
+  hasContent?: boolean;
+  /** When the page text was last captured; null = never. */
+  contentFetchedAt?: string | null;
+  /** Persisted liveness probe result (FE-3); null = never probed. */
+  healthStatus?: ProbeStatus | null;
+  healthHttp?: number | null;
+  healthCheckedAt?: string | null;
+  /** Excerpt around the matched term; only present on search responses. */
+  searchSnippet?: string | null;
 }
 
 export type BookmarkScope = 'inbox' | 'all' | 'favorites' | 'archive' | 'trash';
@@ -305,6 +315,31 @@ export interface ImportPreviewItem {
   duplicate: boolean;
 }
 
+/** Recognised import source profiles (FE-4). */
+export type ImportProfileId =
+  | 'tagnest-json'
+  | 'pocket-csv'
+  | 'pocket-html'
+  | 'raindrop-csv'
+  | 'omnivore-json'
+  | 'csv'
+  | 'json'
+  | 'html';
+
+export interface ImportProfileInfo {
+  id: ImportProfileId;
+  /** Human-facing source name, e.g. "Pocket CSV 导出". */
+  label: string;
+}
+
+/** One recognised field mapping shown in the import preview (FE-4). */
+export interface ImportMappingField {
+  field: string;
+  label: string;
+  /** Source column / attribute / key, or null when the source carries none. */
+  from: string | null;
+}
+
 export interface ImportPreview {
   /** Server-side handle for the staged payload; expires after 15 minutes. */
   token: string;
@@ -314,6 +349,11 @@ export interface ImportPreview {
   invalid: number;
   folders: string[];
   sample: ImportPreviewItem[];
+  /** Detected source profile plus its field mapping (FE-4). */
+  detected: ImportProfileInfo;
+  mapping: ImportMappingField[];
+  /** Rows that will actually be inserted (total − duplicates). */
+  newCount: number;
 }
 
 export interface ImportCommit {
@@ -386,6 +426,16 @@ export interface HealthOrphanTag {
   name: string;
 }
 
+/** Persisted link-health entry surfaced by GET /api/bookmarks/health (FE-3). */
+export interface HealthLinkIssue {
+  id: string;
+  url: string;
+  title: string;
+  status: ProbeStatus;
+  httpStatus: number | null;
+  checkedAt: string | null;
+}
+
 /** Structural report from GET /api/bookmarks/health (instant, pure SQL). */
 export interface HealthReport {
   liveTotal: number;
@@ -393,6 +443,12 @@ export interface HealthReport {
   duplicateExtra: number;
   orphanTags: HealthOrphanTag[];
   score: number;
+  /** Live bookmarks whose last persisted probe was classified `dead` (404/410). */
+  deadLinks: HealthLinkIssue[];
+  /** Live bookmarks whose last probe was inconclusive (auth / suspicious / blocked). */
+  suspectLinks: HealthLinkIssue[];
+  /** Live bookmarks that have been probed at least once. */
+  checkedCount: number;
 }
 
 export type ProbeStatus = 'ok' | 'dead' | 'auth' | 'suspicious' | 'blocked';

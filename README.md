@@ -50,7 +50,8 @@ TagNest 是某款书签管理器产品理念的独立清洁室实现（clean-roo
 
 - **为搜索而生**：D1/SQLite 的 `fts5` 触发器分词，让中文子串和拉丁文词中匹配都准确可用。
 - **键盘优先**：Vim 风格导航、即时命令面板、键集分页，规模再大也顺滑。
-- **导入即整理**：Netscape / JSON / CSV 多源导入，文件夹自动变标签，重复网址自动去重。
+- **导入即整理**：Netscape / JSON / CSV / Pocket / Raindrop / Omnivore 多源导入，自动识别来源与字段映射，文件夹自动变标签，重复网址自动去重。
+- **导出不锁死**：JSON / HTML / CSV 与 Markdown（Obsidian）包，正文可选。
 - **可观测**：每次请求输出结构化日志，关键业务事件可查询，健康检查端点可直接接入监控。
 
 ---
@@ -59,8 +60,12 @@ TagNest 是某款书签管理器产品理念的独立清洁室实现（clean-roo
 
 **搜索与整理**
 - 中文友好的全文搜索（`fts5` 触发器分词；短于 3 字自动回退 `LIKE`）。
+- **正文持久化与页内检索**：可按需抓取并保存网页可读正文（`content_text`，单条上限 20,000 字，SSRF 拦截 + 600KB 抓取上限），正文并入 FTS5 与 `LIKE` 检索；搜索结果返回命中片段 `searchSnippet`。
+  - 搜索运算符：`is:favorite` / `is:archived` / `is:inbox` / `is:untagged`、`after:YYYY-MM-DD`、`has:snapshot` / `has:content`；无法识别的取值自动当作普通关键词，保持向后兼容。
+  - 端点：`GET|POST /api/bookmarks/:id/content`（读取 / 抓取并保存正文）、`POST /api/bookmarks/content/backfill`（批量回填，默认 8 条、上限 20）。
 - 文件夹即标签：导入时把书签文件夹层级转成标签，按归一化 URL（去除 `utm_*`/`gclid` 等追踪参数）去重。
-- 多源导入：Netscape HTML、JSON（TagNest / 数组 / `{bookmarks}` / `{items}`）、CSV，导入前可预览。
+- 多源导入：Netscape HTML、JSON（TagNest / 数组 / `{bookmarks}` / `{items}`）、CSV，并在解析后给出**来源画像**（Pocket / Raindrop / Omnivore / TagNest / 通用）与**字段映射预览**；description / note / 归档状态一并落库，导入前可预览将新增、重复与无效数量。
+- 导出：JSON（完整备份，可选附带正文）、HTML、CSV，以及 **Markdown / Obsidian 包**（zip：每条书签一个带 YAML frontmatter 的 `.md`，`index.md` 汇总，正文默认包含）。
 - 实时导入进度：大批量导入按批次流式回传进度，页面显示真实进度条。
 - 作用域与批量操作：收件箱 / 全部 / 收藏 / 归档 / 回收站，支持批量打标签、软删除、恢复、彻底清除。
 - 拖拽排序：手动排列书签顺序，与按时间/标题/访问量排序共存。
@@ -78,6 +83,11 @@ TagNest 是某款书签管理器产品理念的独立清洁室实现（clean-roo
 - 书签卡片自身即「网站截图」：Grid 视图顶部大图、List/Compact 视图左侧缩略图，无需额外区域。
 - 截图优先走 Cloudflare Browser Run（自托管、无第三方），也可接入外部截图 API；二者皆缺时优雅降级到 favicon，不报错。
 - 快照按策略留存与自动刷新，过期后前端自动重新抓取。
+
+**后台任务与链接巡检（FE-1 / FE-3）**
+- 统一调度骨架：`scheduled_jobs` 台账记录每类任务最近一次运行时间、状态与详情；`POST /api/jobs/tick` 为内部入口，仅接受 `x-scheduler-key`（常量时间比较），未配置 `SCHEDULER_SECRET` 时返回 503 且整体停用。`GET /api/scheduled` 返回当前用户各类任务的最近运行记录，`/api/health` 暴露 `scheduler: configured | unconfigured`。
+- 四类到期任务：`feeds`（订阅到期刷新，小时级）、`backup`（按目标 `每日 / 每周` 窗口）、`snapshots`（超过 7 天未更新的快照刷新）、`link_health`（6 小时级链接探测）。Cloudflare Pages Functions 无法直接挂载 cron，由任意外部定时器（Cloudflare Cron Trigger 转发、GitHub Actions 或系统 crontab）周期性 `POST /api/jobs/tick` 驱动。
+- 失效链接闭环：探测结果写入书签的 `health_status / health_http / health_checked_at`；健康报告列出失效与存疑链接，整理页可逐条把失效链接移入回收站，存疑链接仅提示、不自动处理。
 
 **AI 整理（两轨引擎）**
 - 模型 + 本地启发式规则引擎（始终免费运行）双轨产出标签与摘要，对照你现有标签体系归一化，避免同义标签堆积。
@@ -153,7 +163,7 @@ tagnest/
 │  ├─ _lib/                 # 共享后端逻辑：auth / db / snapshots / import / ai …
 │  └─ api/                  # 路由处理器：auth / bookmarks / tags / import / export /
 │                           #   shares / ai / snapshots / tab-groups / collections / keys / public
-├─ migrations/              # D1 schema（0001_init … 0013_prompt_version，全部幂等）
+├─ migrations/              # D1 schema（0001_init … 0031_content_health，全部幂等）
 ├─ shared/                  # 前后端共享类型与工具（types.ts / snapshotUrl.ts）
 ├─ extension/               # 浏览器扩展（Manifest V3），见 extension/README.md
 ├─ scripts/                 # 部署 / 迁移 / 健康检查 / 基础设施配置
@@ -244,6 +254,7 @@ npm run deploy
 | `ALLOWED_EMAILS` | 变量 | 逗号分隔的邮箱/域名白名单（`*@corp.dev`）；`DISABLE_SIGNUP=true` 时忽略。 |
 | `SNAPSHOT_API_URL` / `SNAPSHOT_API_KEY` | 变量 | 外部截图 API；设置后优先于 Browser Run。 |
 | `LOG_LEVEL` | 变量 | 日志最低级别 `debug`→`info`→`warn`→`error`，默认 `info`。 |
+| `SCHEDULER_SECRET` | **密钥** | 可选。启用后台任务调度：设置后外部定时器以 `x-scheduler-key` 调用 `POST /api/jobs/tick`；未设置时调度入口返回 503。建议用 `wrangler pages secret put SCHEDULER_SECRET` 设置。 |
 
 ---
 
@@ -251,8 +262,8 @@ npm run deploy
 
 - 每次请求输出单行 JSON 日志（前缀 `[tagnest]`），携带 `ts / level / event / rid / props`，
   关键业务事件（`user.signup`、`bookmark.create`、`share.create` 等）可直接用于漏斗分析。
-- `GET /api/health` 返回 `{ status, checks: { database, shareCache, auth }, timestamp }`，
-  接入你的 uptime 监控，对 `status !== "ok"` 告警即可。
+- `GET /api/health` 返回 `{ status, checks: { database, shareCache, auth }, version, build, commit, branch, scheduler, timestamp }`，
+  接入你的 uptime 监控，对 `status !== "ok"` 告警即可；`scheduler` 指示后台调度是否已配置。
 - 生产部署后工作流会自动做健康检查，失败则回滚到上一个健康提交。
 
 ---
@@ -290,6 +301,13 @@ TagNest 是某款书签管理器产品理念的独立清洁室实现（clean-roo
 
 ## 优化变更记录
 
+- **2027-01-01 · P0 功能批次（FE-1 … FE-5，应用版本 1.2.0）** — 依据 [`docs/FEATURE-GAP-2027.md`](docs/FEATURE-GAP-2027.md) 的 P0 清单逐项落地，落地记录见 [`docs/P0-FE1-FE5-2027.md`](docs/P0-FE1-FE5-2027.md)。
+  - **FE-1 统一调度骨架**：迁移 `0030_scheduler.sql` 新增 `scheduled_jobs` 台账；`functions/_lib/scheduler.ts` 统一 `feeds / backup / snapshots / link_health` 四类到期任务，`POST /api/jobs/tick`（`x-scheduler-key` 常量时间鉴权）+ `GET /api/scheduled` 查询。
+  - **FE-2 正文持久化与检索**：迁移 `0031_content_health.sql` 增加 `content_text` 等健康列并以正文重建 FTS5；新增正文抓取/读取/回填端点；搜索支持 `is:` / `after:` / `has:` 运算符与命中片段。
+  - **FE-3 失效链接巡检闭环**：探测结果落库；健康报告返回失效/存疑列表；整理页可逐条把失效链接移入回收站。
+  - **FE-4 迁移导入适配**：识别 Pocket / Raindrop / Omnivore / TagNest 画像并展示字段映射；`description / note / is_archived` 一并导入。
+  - **FE-5 Markdown / Obsidian 导出包**：`format=md` 输出 zip（frontmatter + 可选正文 + `index.md`），设置页与导入页均可触发。
+  - **验证**：后端 109 文件 / 1330 用例、前端 33 文件 / 231 用例、`npm run verify` 全绿；需求台账新增 FE-1…FE-5 五项至 123 项。
 - **2026-08-09 · 源代码关联审计与仓库整理**
   - 全量比对 TagNest 与上游项目源码：确认**无直接源代码关联**，仅存间接的清洁室概念 / 架构渊源。
   - 验证并确认代码库与上游**零耦合**（无共享模块、无私有依赖、无残留字面值），无需额外解耦改造。

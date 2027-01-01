@@ -130,6 +130,38 @@ function metaContent(html: string, key: string): string | null {
 }
 
 /**
+ * Distils an HTML document into readable body text of up to `maxChars`
+ * characters (FE-2 refactor).
+ *
+ * Same stripping rules as `extractExcerptFromHtml` — script/style/noscript/svg
+ * and <head> are dropped, and an explicit <article>/<main> wins when it carries
+ * real substance — but the length cap is a parameter so the content-capture
+ * pipeline can keep a full readable copy while the prompt path stays at 500
+ * characters. Never throws.
+ */
+export function extractReadableText(html: string, maxChars: number = EXCERPT_CHARS): string {
+  if (!html || typeof html !== 'string') return '';
+  let body = html
+    .replace(/<!doctype[^>]*>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<head[\s\S]*?<\/head>/gi, ' ');
+
+  const mainMatch = body.match(/<(?:article|main)[^>]*>([\s\S]*?)<\/(?:article|main)>/i);
+  if (mainMatch && mainMatch[1].replace(/<[^>]+>/g, '').trim().length > 40) {
+    body = mainMatch[1];
+  }
+
+  return decodeEntities(body.replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxChars);
+}
+
+/**
  * Distils an HTML document into a short excerpt.
  *
  * Pure and synchronous so it is trivially unit-testable. Never throws: any
@@ -144,27 +176,7 @@ export function extractExcerptFromHtml(html: string): PageExcerpt | null {
   const metaDescription =
     metaContent(html, 'og:description') ?? metaContent(html, 'description');
 
-  // Strip everything that is not readable content before collecting text.
-  let body = html
-    .replace(/<!doctype[^>]*>/gi, '')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<head[\s\S]*?<\/head>/gi, ' ');
-
-  // Prefer the main content area when the page marks one up explicitly and it
-  // carries real substance (a stub <article> is not worth switching to).
-  const mainMatch = body.match(/<(?:article|main)[^>]*>([\s\S]*?)<\/(?:article|main)>/i);
-  if (mainMatch && mainMatch[1].replace(/<[^>]+>/g, '').trim().length > 40) {
-    body = mainMatch[1];
-  }
-
-  const text = decodeEntities(body.replace(/<[^>]+>/g, ' '))
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, EXCERPT_CHARS);
+  const text = extractReadableText(html, EXCERPT_CHARS);
 
   if (!text && !metaDescription && !pageTitle) return null;
   return { text, metaDescription, pageTitle };
@@ -395,4 +407,64 @@ export async function enrichInputsWithContent<T extends EnrichInput>(
     const rendered = excerpt ? renderExcerpt(excerpt) : null;
     return rendered ? { ...input, pageExcerpt: rendered } : input;
   });
+}
+
+/**
+ * FE-2: fetches a page and returns its HTML head as a string, bounded by
+ * `maxBytes` (default 600 KB) and a hard timeout.
+ *
+ * Shares the SSRF-safe fetch + streaming reader with `fetchPageExcerpt` but
+ * keeps its own entry point so the prompt path's budgets stay untouched.
+ * Returns null on any failure (blocked host, non-2xx, non-HTML, timeout,
+ * network error) — same non-blocking contract as enrichment.
+ */
+export async function fetchPageHtml(
+  url: string,
+  opts: { maxBytes?: number; timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<string | null> {
+  if (!isFetchable(url)) return null;
+  const maxBytes = Math.max(1_000, opts.maxBytes ?? 600_000);
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? 8_000);
+  try {
+    const response = await ssrfSafeFetchPage(url, signal, fetchImpl);
+    if (!response || !response.ok) return null;
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType && !/text\/html|application\/xhtml|text\/plain/i.test(contentType)) return null;
+
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let received = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || value.byteLength === 0) continue;
+          chunks.push(value);
+          received += value.byteLength;
+          if (received >= maxBytes) {
+            await reader.cancel();
+            break;
+          }
+        }
+      } catch {
+        return null;
+      }
+      const total = Math.min(received, maxBytes);
+      const merged = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        const take = Math.min(chunk.byteLength, total - offset);
+        merged.set(chunk.subarray(0, take), offset);
+        offset += take;
+        if (offset >= total) break;
+      }
+      return new TextDecoder().decode(merged);
+    }
+    const buffer = await response.arrayBuffer();
+    return new TextDecoder().decode(buffer.slice(0, maxBytes));
+  } catch {
+    return null;
+  }
 }

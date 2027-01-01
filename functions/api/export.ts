@@ -1,11 +1,15 @@
 import type { Env, RequestData } from '../_lib/env';
 import { requireUserId } from '../_lib/auth';
-import { badRequest } from '../_lib/http';
+import { badRequest, tooLarge } from '../_lib/http';
 import { PRIVATE_BOOKMARK_CLAUSE, D1_IN_CHUNK } from '../_lib/db';
+import { buildZip, type ZipEntry } from '../_lib/zip';
 
-type Format = 'json' | 'html' | 'csv';
+type Format = 'json' | 'html' | 'csv' | 'md';
 
-const FORMATS: Format[] = ['json', 'html', 'csv'];
+const FORMATS: Format[] = ['json', 'html', 'csv', 'md'];
+
+/** Hard cap on Markdown bundle entries so one request can never exhaust memory. */
+const MAX_MD_ENTRIES = 10_000;
 
 export interface ExportRow {
   id: string;
@@ -25,6 +29,8 @@ export interface ExportRow {
   updated_at: string;
   deleted_at: string | null;
   tags: string | null;
+  /** FE-2: only selected when the caller asks for page content. */
+  content_text?: string | null;
 }
 
 export interface ExportRenderOpts {
@@ -32,6 +38,8 @@ export interface ExportRenderOpts {
   includeMetadata: boolean;
   includeVisits: boolean;
   pretty: boolean;
+  /** FE-2: include captured page text (`contentText`) in JSON / Markdown. */
+  includeContent?: boolean;
 }
 
 /** GROUP_CONCAT separator; ASCII 31 cannot appear in a tag name. */
@@ -67,6 +75,9 @@ function bookmarkJson(r: ExportRow, opts: ExportRenderOpts): Record<string, unkn
     b.visitCount = r.visit_count;
     b.lastVisitedAt = r.last_visited_at;
   }
+  if (opts.includeContent) {
+    b.contentText = r.content_text ?? null;
+  }
   return b;
 }
 
@@ -97,6 +108,8 @@ export interface ExportCtx {
   env: Env;
   userId: string;
   includeTrash: boolean;
+  /** FE-2: also select `content_text` (only the Markdown bundle needs it). */
+  includeContent?: boolean;
 }
 
 /**
@@ -112,6 +125,7 @@ export async function* pageRows(ctx: ExportCtx): AsyncGenerator<ExportRow[]> {
   const trashClause = includeTrash
     ? `AND ${PRIVATE_BOOKMARK_CLAUSE}`
     : `AND b.deleted_at IS NULL AND ${PRIVATE_BOOKMARK_CLAUSE}`;
+  const contentCol = ctx.includeContent ? ', b.content_text' : '';
   const pageSize = 100;
   let cursorCreated: string | null = null;
   let cursorId: string | null = null;
@@ -121,7 +135,7 @@ export async function* pageRows(ctx: ExportCtx): AsyncGenerator<ExportRow[]> {
       `SELECT b.id, b.url, b.title, b.description, b.note, b.ai_summary,
               b.is_favorite, b.is_archived, b.visit_count, b.last_visited_at,
               b.manual_order, b.snapshot_key, b.snapshot_keys,
-              b.created_at, b.updated_at, b.deleted_at,
+              b.created_at, b.updated_at, b.deleted_at${contentCol},
               (SELECT GROUP_CONCAT(t.name, CHAR(31))
                  FROM bookmark_tags bt JOIN tags t ON t.id = bt.tag_id
                 WHERE bt.bookmark_id = b.id) AS tags
@@ -370,6 +384,158 @@ async function renderHtmlStream(ctx: ExportCtx): Promise<ReadableStream<Uint8Arr
 }
 
 /* ------------------------------------------------------------------ *
+ * FE-5 — Markdown / Obsidian bundle (zip of .md files)
+ * ------------------------------------------------------------------ */
+
+const MD_FILENAME_UNSAFE = /[\\/:*?"<>|#^[\]]+/g;
+
+/** Filesystem/URL-safe slug that keeps CJK characters, suffixed with a short id. */
+export function markdownSlug(title: string, id: string): string {
+  const base = (title || 'bookmark')
+    .normalize('NFKC')
+    .replace(MD_FILENAME_UNSAFE, ' ')
+    .replace(/\s+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '')
+    .slice(0, 60);
+  return `${base || 'bookmark'}-${id.slice(0, 8)}`;
+}
+
+function yamlString(value: string): string {
+  // JSON string literals are valid double-quoted YAML scalars.
+  return JSON.stringify(value);
+}
+
+function yamlList(values: string[]): string {
+  return `[${values.map((v) => yamlString(v)).join(', ')}]`;
+}
+
+/** Renders one bookmark as an Obsidian-friendly Markdown note. */
+export function bookmarkMarkdown(
+  r: ExportRow,
+  collections: string[],
+  includeContent: boolean,
+): string {
+  const tags = tagsOf(r);
+  const lines: string[] = [];
+  lines.push('---');
+  lines.push(`title: ${yamlString(r.title || r.url)}`);
+  lines.push(`url: ${yamlString(r.url)}`);
+  lines.push(`created: ${yamlString(r.created_at)}`);
+  lines.push(`updated: ${yamlString(r.updated_at)}`);
+  lines.push(`tags: ${yamlList(tags)}`);
+  if (collections.length > 0) lines.push(`collections: ${yamlList(collections)}`);
+  lines.push(`favorite: ${r.is_favorite === 1 ? 'true' : 'false'}`);
+  lines.push(`archived: ${r.is_archived === 1 ? 'true' : 'false'}`);
+  if (r.snapshot_key) lines.push(`snapshot: ${yamlString(r.snapshot_key)}`);
+  lines.push('---');
+  lines.push('');
+  lines.push(`# ${r.title || r.url}`);
+  lines.push('');
+  lines.push(`<${r.url}>`);
+  if (r.description) {
+    lines.push('');
+    lines.push(r.description);
+  }
+  if (r.ai_summary) {
+    lines.push('');
+    lines.push(`> ${r.ai_summary.replace(/\n+/g, '\n> ')}`);
+  }
+  if (r.note) {
+    lines.push('');
+    lines.push('## 笔记');
+    lines.push('');
+    lines.push(r.note);
+  }
+  if (includeContent && r.content_text) {
+    lines.push('');
+    lines.push('## 正文');
+    lines.push('');
+    lines.push(r.content_text);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+export interface MarkdownBundle {
+  entries: ZipEntry[];
+  bookmarks: number;
+}
+
+/**
+ * Collects every bookmark into a zip entry list: `index.md` plus one note per
+ * bookmark under `bookmarks/`. Bounded by MAX_MD_ENTRIES so a pathological
+ * library cannot exhaust worker memory.
+ */
+export async function collectMarkdownEntries(
+  ctx: ExportCtx,
+  opts: ExportRenderOpts,
+  exportedAt: string,
+): Promise<MarkdownBundle> {
+  const cols = await loadCollections(ctx);
+  const collectionsByUrl = new Map<string, string[]>();
+  for (const c of cols) {
+    for (const url of c.urls) {
+      const list = collectionsByUrl.get(url) ?? [];
+      list.push(c.name);
+      collectionsByUrl.set(url, list);
+    }
+  }
+
+  const enc = new TextEncoder();
+  const entries: ZipEntry[] = [];
+  const indexLines: string[] = [
+    '---',
+    `title: ${yamlString('TagNest 书签库')}`,
+    `exported: ${yamlString(exportedAt)}`,
+    '---',
+    '',
+    '# TagNest 书签库',
+    '',
+    '> 由 TagNest 导出的 Markdown 包，可直接放入 Obsidian / Logseq 库。',
+    '',
+  ];
+
+  let count = 0;
+  for await (const rows of pageRows(ctx)) {
+    for (const r of rows) {
+      count += 1;
+      if (count > MAX_MD_ENTRIES) {
+        throw tooLarge(`Markdown 导出上限为 ${MAX_MD_ENTRIES} 条，请使用 JSON 格式导出完整备份`);
+      }
+      const collections = collectionsByUrl.get(r.url) ?? [];
+      const file = `bookmarks/${markdownSlug(r.title || r.url, r.id)}.md`;
+      entries.push({
+        name: file,
+        data: enc.encode(bookmarkMarkdown(r, collections, Boolean(opts.includeContent))),
+      });
+      const label = (r.title || r.url).replace(/\s+/g, ' ').trim();
+      indexLines.push(`- [${label.replace(/[[\]]/g, '\\$&')}](${file}) — <${r.url}>`);
+    }
+  }
+
+  if (cols.length > 0) {
+    indexLines.push('', '## 集合', '');
+    for (const c of cols) {
+      indexLines.push(`- **${c.name}**（${c.urls.length} 条）`);
+    }
+  }
+  indexLines.push('');
+
+  entries.unshift({ name: 'index.md', data: enc.encode(indexLines.join('\n')) });
+  return { entries, bookmarks: count };
+}
+
+/** Builds the final zip bytes for format=md. */
+export async function renderMarkdownZip(
+  ctx: ExportCtx,
+  opts: ExportRenderOpts,
+  exportedAt: string,
+): Promise<Uint8Array> {
+  const { entries } = await collectMarkdownEntries(ctx, opts, exportedAt);
+  return buildZip(entries);
+}
+
+/* ------------------------------------------------------------------ *
  * Backup helper: collect the full JSON export as a single string
  * ------------------------------------------------------------------ */
 
@@ -431,14 +597,22 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
   const includeMetadata = flag('includeMetadata', true);
   const includeVisits = flag('includeVisits', true);
   const pretty = flag('pretty', false);
+  // FE-2/FE-5: page text rides along only when asked for (default off for
+  // JSON; on for the Markdown reading bundle unless explicitly disabled).
+  const includeContent = flag('includeContent', format === 'md');
 
-  const exportCtx: ExportCtx = { env: ctx.env, userId, includeTrash };
-  const opts: ExportRenderOpts = { includeTags, includeMetadata, includeVisits, pretty };
+  const exportCtx: ExportCtx = {
+    env: ctx.env,
+    userId,
+    includeTrash,
+    includeContent: format === 'md' || includeContent,
+  };
+  const opts: ExportRenderOpts = { includeTags, includeMetadata, includeVisits, pretty, includeContent };
 
   const stamp = new Date().toISOString().slice(0, 10);
-  const filename = `tagnest-${stamp}.${format}`;
+  const filename = format === 'md' ? `tagnest-${stamp}-markdown.zip` : `tagnest-${stamp}.${format}`;
 
-  let body: ReadableStream<Uint8Array>;
+  let body: ReadableStream<Uint8Array> | Uint8Array;
   let type: string;
   if (format === 'json') {
     body = await renderJsonStream(exportCtx, opts, new Date().toISOString());
@@ -446,6 +620,9 @@ export const onRequestGet: PagesFunction<Env, string, RequestData> = async (ctx)
   } else if (format === 'csv') {
     body = await renderCsvStream(exportCtx);
     type = 'text/csv; charset=utf-8';
+  } else if (format === 'md') {
+    body = await renderMarkdownZip(exportCtx, opts, new Date().toISOString());
+    type = 'application/zip';
   } else {
     body = await renderHtmlStream(exportCtx);
     type = 'text/html; charset=utf-8';

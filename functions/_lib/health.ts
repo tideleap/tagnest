@@ -27,6 +27,12 @@ export interface HealthReport {
   commit: string | null;
   /** Branch of the live deployment, if known. */
   branch: string | null;
+  /**
+   * Whether the FE-1 scheduler endpoint is armed (`SCHEDULER_SECRET` set).
+   * Informational only — it does not degrade the readiness status, so an
+   * instance that runs everything by hand stays `ok`.
+   */
+  scheduler: 'configured' | 'unconfigured';
 }
 
 /**
@@ -63,5 +69,6 @@ export async function probeHealth(env: Env): Promise<HealthReport> {
     build: BUILD_VERSION,
     commit,
     branch,
+    scheduler: env.SCHEDULER_SECRET ? 'configured' : 'unconfigured',
   };
 }

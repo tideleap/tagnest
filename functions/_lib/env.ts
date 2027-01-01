@@ -114,6 +114,14 @@ export interface Env {
    */
   ADMIN_TOKEN?: string;
   /**
+   * Shared secret guarding the internal scheduler endpoint `POST /api/jobs/tick`
+   * (FE-1). Callers (a scheduled Worker or an external cron) send it as
+   * `x-scheduler-key`. Absent ⇒ the endpoint refuses with 503 so an
+   * unconfigured instance never exposes a public trigger. Set via
+   * `wrangler pages secret put SCHEDULER_SECRET`.
+   */
+  SCHEDULER_SECRET?: string;
+  /**
    * Per-partition model-call budget (ms) for the AI organise runner. The runner
    * creates one `AbortSignal` per partition from this value and merges it with
    * each call's `REQUEST_TIMEOUT_MS`, guaranteeing a single slice can never outlive

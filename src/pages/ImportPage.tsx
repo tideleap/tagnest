@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   FileJson,
+  FileText,
   FileUp,
   Table,
   Upload,
@@ -70,7 +71,7 @@ export function ImportPage() {
         eyebrow={PAGE_META.import.section}
         index={PAGE_META.import.index}
         title="导入与导出"
-        description="支持浏览器书签（HTML）、TagNest 备份（JSON，含快照引用）和表格（CSV）。"
+        description="支持浏览器书签（HTML）、TagNest 备份（JSON，含快照引用）、Pocket / Raindrop / Omnivore 导出和通用表格（CSV）。"
       />
 
       {!preview ? (
@@ -171,10 +172,34 @@ export function ImportPage() {
 
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Stat label="共解析" value={preview.total} />
+              <Stat label="将新增" value={preview.newCount} />
               <Stat label="重复" value={preview.duplicates} tone="caution" />
               <Stat label="无效" value={preview.invalid} tone="critical" />
-              <Stat label="文件夹" value={preview.folders.length} />
             </dl>
+            <p className="mt-3 text-2xs text-ink-muted">
+              识别为：<span className="font-medium text-ink-soft">{preview.detected.label}</span>
+              {' · '}
+              文件夹 {preview.folders.length} 个
+            </p>
+
+            <details className="mt-3 rounded-md border border-line-soft bg-sunken-wash px-3 py-2">
+              <summary className="cursor-pointer text-2xs font-medium text-ink-soft focus-ring-round">
+                查看字段映射（{preview.mapping.length} 项）
+              </summary>
+              <ul className="mt-2 flex flex-col gap-1">
+                {preview.mapping.map((m) => (
+                  <li key={m.field} className="flex items-baseline gap-2 text-2xs">
+                    <span className="w-28 shrink-0 text-ink-soft">{m.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-muted" title={m.from ?? ''}>
+                      ← {m.from ?? '（来源未提供）'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-2xs text-ink-muted">
+                映射只影响导入字段；不会修改源文件。描述、笔记与归档状态会尽可能保留。
+              </p>
+            </details>
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
@@ -324,9 +349,9 @@ function Stat({
 }
 
 function ExportSection({ total }: { total: number }) {
-  const [busy, setBusy] = useState<'json' | 'html' | 'csv' | null>(null);
+  const [busy, setBusy] = useState<'json' | 'html' | 'csv' | 'md' | null>(null);
 
-  const download = async (format: 'json' | 'html' | 'csv') => {
+  const download = async (format: 'json' | 'html' | 'csv' | 'md') => {
     setBusy(format);
     try {
       const { blob, filename } = await downloadBlob(`/export?format=${format}`);
@@ -334,7 +359,9 @@ function ExportSection({ total }: { total: number }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = filename ?? `tagnest-${new Date().toISOString().slice(0, 10)}.${format}`;
+      const ext = format === 'md' ? 'zip' : format;
+      anchor.download =
+        filename ?? `tagnest-${new Date().toISOString().slice(0, 10)}.${ext}`;
       anchor.click();
       // Defer revocation: revoking synchronously can abort the download on Safari.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -390,7 +417,18 @@ function ExportSection({ total }: { total: number }) {
         >
           CSV 表格
         </Button>
+        <Button
+          size="sm"
+          iconLeft={<FileText size={15} />}
+          loading={busy === 'md'}
+          onClick={() => void download('md')}
+        >
+          Markdown / Obsidian 包
+        </Button>
       </div>
+      <p className="mt-2 text-2xs text-ink-muted">
+        Markdown 包为 zip：每条书签一个带 frontmatter 的 .md 文件，可直接放进 Obsidian / Logseq 库。
+      </p>
     </section>
   );
 }

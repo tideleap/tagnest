@@ -86,6 +86,8 @@ export function HealthPanel() {
 
   const deadCount = probeResults.filter((r) => r.status === 'dead').length;
   const suspiciousCount = probeResults.filter((r) => r.status === 'suspicious').length;
+  const deadLinks = report.deadLinks ?? [];
+  const suspectLinks = report.suspectLinks ?? [];
 
   return (
     <section className="spotlight glass-raised flex flex-col gap-4 rounded-xl border border-line p-5 shadow-raised">
@@ -184,6 +186,52 @@ export function HealthPanel() {
         )}
       </div>
 
+      {/* Persisted link issues (FE-3) */}
+      {(deadLinks.length > 0 || suspectLinks.length > 0) && (
+        <div className="flex flex-col gap-2 divider-soft pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-ink">已记录的问题链接</span>
+            {deadLinks.length > 0 && <Badge tone="critical">{deadLinks.length} 条失效</Badge>}
+            {suspectLinks.length > 0 && <Badge tone="caution">{suspectLinks.length} 条存疑</Badge>}
+            {(report.checkedCount ?? 0) > 0 && (
+              <span className="text-2xs tabular-nums text-ink-muted">已检查 {report.checkedCount} 条</span>
+            )}
+          </div>
+          {deadLinks.length > 0 ? (
+            <ul className="scrollbar-slim flex max-h-48 flex-col gap-1 overflow-y-auto">
+              {deadLinks.slice(0, 20).map((r) => (
+                <li
+                  key={r.id}
+                  className="flex items-center gap-2 rounded-md border border-line-soft bg-sunken-wash px-2.5 py-1.5"
+                >
+                  <Badge tone="critical">失效</Badge>
+                  <span className="min-w-0 flex-1 truncate text-2xs text-ink-soft" title={r.url}>
+                    {r.title || displayHost(r.url)}
+                    {r.httpStatus !== null && ` · HTTP ${r.httpStatus}`}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconLeft={<Trash2 size={13} />}
+                    loading={trash.isPending}
+                    onClick={() => trash.mutate([r.id])}
+                  >
+                    移入回收站
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-2xs text-positive-ink">没有已确认失效的链接。</p>
+          )}
+          {suspectLinks.length > 0 && (
+            <p className="text-2xs leading-relaxed text-ink-muted">
+              另有 {suspectLinks.length} 条存疑（需登录、临时故障或限制抓取），不会自动处理；可稍后重新探测。
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Dead-link probe */}
       <div className="flex flex-col gap-2 divider-soft pt-3">
         <div className="flex items-center gap-2">
@@ -198,7 +246,7 @@ export function HealthPanel() {
           )}
         </div>
         <p className="text-2xs leading-relaxed text-ink-muted">
-          对当前书签逐批发起访问请求，仅 404/410 判定为失效；需要登录或临时故障的页面只标记为存疑，不会误删。
+          对当前书签逐批发起访问请求，仅 404/410 判定为失效；需要登录或临时故障的页面只标记为存疑，不会误删。探测结果会保存在书签上，并可由后台定时任务持续巡检。
         </p>
         <div>
           <Button

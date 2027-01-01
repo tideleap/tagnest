@@ -13,6 +13,11 @@ export interface ParsedItem {
    */
   snapshotKey?: string | null;
   snapshotKeys?: string[];
+  /** FE-4: optional fields recognised from richer exports (Pocket/Raindrop/Omnivore). */
+  description?: string | null;
+  note?: string | null;
+  /** Already-archived state from the source (Pocket `status=archive`, Omnivore ARCHIVED). */
+  isArchived?: boolean;
 }
 
 export interface ParseOutcome {
@@ -207,7 +212,7 @@ export function parseJson(source: string): ParseOutcome {
       continue;
     }
 
-    const rawTags = rec.tags ?? rec.tagNames;
+    const rawTags = rec.tags ?? rec.tagNames ?? rec.labels;
     const tagNames = Array.isArray(rawTags)
       ? rawTags
           .map((t) =>
@@ -257,10 +262,32 @@ export function parseJson(source: string): ParseOutcome {
       tagNames,
       snapshotKey,
       snapshotKeys,
+      description: stringOrNull(rec.description ?? rec.excerpt ?? rec.summary),
+      note: stringOrNull(rec.note ?? rec.notes),
+      isArchived: boolish(rec.isArchived ?? rec.archived ?? rec.state),
     });
   }
 
   return { items, invalid };
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const s = value.trim();
+  return s ? s : null;
+}
+
+/** Interprets common archived representations across exports. */
+function boolish(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value === 1;
+  if (typeof value === 'string') {
+    const v = value.trim().toLowerCase();
+    if (!v) return undefined;
+    if (['archive', 'archived', 'true', '1', 'yes'].includes(v)) return true;
+    if (['unread', 'inbox', 'active', 'false', '0', 'no'].includes(v)) return false;
+  }
+  return undefined;
 }
 
 function normaliseDate(value: unknown): string | null {
@@ -321,11 +348,26 @@ export function parseCsvRows(source: string): string[][] {
   return rows;
 }
 
-const URL_HEADERS = ['url', 'uri', 'href', 'link', '网址', '链接', '地址'];
-const TITLE_HEADERS = ['title', 'name', 'description', '标题', '名称'];
+const URL_HEADERS = ['url', 'uri', 'href', 'link', 'given_url', '网址', '链接', '地址'];
+const TITLE_HEADERS = ['title', 'name', 'given_title', 'description', '标题', '名称'];
 const TAG_HEADERS = ['tags', 'tag', 'labels', 'keywords', '标签'];
 const FOLDER_HEADERS = ['folder', 'folders', 'collection', 'category', '文件夹', '分类'];
-const DATE_HEADERS = ['created', 'created_at', 'createdat', 'date', 'added', 'add_date', 'time'];
+const DATE_HEADERS = [
+  'created',
+  'created_at',
+  'createdat',
+  'date',
+  'added',
+  'added_at',
+  'add_date',
+  'time',
+  'time_added',
+  'saved_at',
+];
+/** FE-4: richer columns recognised on Pocket / Raindrop / Omnivore exports. */
+const DESCRIPTION_HEADERS = ['description', 'excerpt', 'summary', '摘要', '描述'];
+const NOTE_HEADERS = ['note', 'notes', '备注', '笔记'];
+const ARCHIVED_HEADERS = ['status', 'archived', 'state', 'is_archived'];
 
 function columnIndex(header: string[], candidates: string[]): number {
   return header.findIndex((h) => candidates.includes(h.trim().toLowerCase().replace(/^\ufeff/, '')));
@@ -341,6 +383,9 @@ export function parseCsv(source: string): ParseOutcome {
   let tagCol = columnIndex(header, TAG_HEADERS);
   let folderCol = columnIndex(header, FOLDER_HEADERS);
   let dateCol = columnIndex(header, DATE_HEADERS);
+  let descriptionCol = columnIndex(header, DESCRIPTION_HEADERS);
+  let noteCol = columnIndex(header, NOTE_HEADERS);
+  const archivedCol = columnIndex(header, ARCHIVED_HEADERS);
 
   let body = rows.slice(1);
 
@@ -353,6 +398,8 @@ export function parseCsv(source: string): ParseOutcome {
     tagCol = -1;
     folderCol = -1;
     dateCol = -1;
+    descriptionCol = -1;
+    noteCol = -1;
     body = rows;
   }
 
@@ -367,6 +414,11 @@ export function parseCsv(source: string): ParseOutcome {
     }
     const rawTags = tagCol >= 0 ? (cells[tagCol] ?? '') : '';
     const rawFolder = folderCol >= 0 ? (cells[folderCol] ?? '') : '';
+    // Description: explicit column first; legacy files used `description` as
+    // the title when no title column existed, so do not dupe it into both.
+    const rawDescription = descriptionCol >= 0 ? (cells[descriptionCol] ?? '').trim() : '';
+    const rawNote = noteCol >= 0 ? (cells[noteCol] ?? '').trim() : '';
+    const archived = archivedCol >= 0 ? boolish(cells[archivedCol]) : undefined;
 
     items.push({
       url,
@@ -376,6 +428,9 @@ export function parseCsv(source: string): ParseOutcome {
       tagNames: rawTags
         ? rawTags.split(/[,;|]/).map((t) => t.trim()).filter(Boolean)
         : [],
+      ...(rawDescription && descriptionCol !== titleCol ? { description: rawDescription } : {}),
+      ...(rawNote ? { note: rawNote } : {}),
+      ...(archived !== undefined ? { isArchived: archived } : {}),
     });
   }
 
@@ -411,4 +466,148 @@ export function parseBySource(source: ImportSource, content: string): ParseOutco
     default:
       return parseNetscapeHtml(content);
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * FE-4 — source profile detection + field mapping summary
+ * ------------------------------------------------------------------ */
+
+export type ImportProfileId =
+  | 'tagnest-json'
+  | 'pocket-csv'
+  | 'pocket-html'
+  | 'raindrop-csv'
+  | 'omnivore-json'
+  | 'csv'
+  | 'json'
+  | 'html';
+
+export interface ImportProfileInfo {
+  id: ImportProfileId;
+  label: string;
+}
+
+export interface ImportFieldMapping {
+  field: string;
+  label: string;
+  from: string | null;
+}
+
+const PROFILE_LABEL: Record<ImportProfileId, string> = {
+  'tagnest-json': 'TagNest JSON 备份',
+  'pocket-csv': 'Pocket CSV 导出',
+  'pocket-html': 'Pocket HTML 导出',
+  'raindrop-csv': 'Raindrop CSV 导出',
+  'omnivore-json': 'Omnivore JSON 导出',
+  csv: 'CSV 表格',
+  json: 'JSON 数据',
+  html: '浏览器书签 HTML（Netscape）',
+};
+
+function hasCol(header: string[], name: string): boolean {
+  return header.some((h) => h.trim().toLowerCase().replace(/^\ufeff/, '') === name);
+}
+
+function mapping(field: string, label: string, from: string | null): ImportFieldMapping {
+  return { field, label, from };
+}
+
+function csvMapping(header: string[]): ImportFieldMapping[] {
+  const pick = (...names: string[]) => names.find((n) => hasCol(header, n)) ?? null;
+  return [
+    mapping('url', '网址', pick('url', 'uri', 'href', 'link', 'given_url')),
+    mapping('title', '标题', pick('title', 'name', 'given_title')),
+    mapping('description', '描述/摘录', pick('description', 'excerpt', 'summary')),
+    mapping('note', '笔记', pick('note', 'notes')),
+    mapping('tags', '标签', pick('tags', 'tag', 'labels')),
+    mapping('folder', '文件夹 → 集合/标签', pick('folder', 'collection', 'category')),
+    mapping('addedAt', '收藏时间', pick('time_added', 'created', 'created_at', 'added', 'added_at', 'date', 'time')),
+    mapping('isArchived', '归档状态', pick('status', 'archived', 'state', 'is_archived')),
+  ].filter((m) => m.from !== null || m.field === 'url');
+}
+
+/**
+ * Detects which product a file came from and reports how each supported field
+ * is sourced. Pure: takes the decoded text so the caller can surface the
+ * mapping in the preview before anything is written.
+ */
+export function detectImportProfile(
+  _filename: string,
+  content: string,
+  source: ImportSource,
+): { profile: ImportProfileInfo; mapping: ImportFieldMapping[] } {
+  const profileOf = (id: ImportProfileId): ImportProfileInfo => ({ id, label: PROFILE_LABEL[id] });
+
+  if (source === 'csv') {
+    const header = parseCsvRows(content)[0] ?? [];
+    let id: ImportProfileId = 'csv';
+    if (hasCol(header, 'time_added') || (hasCol(header, 'status') && hasCol(header, 'url'))) {
+      id = 'pocket-csv';
+    } else if (
+      hasCol(header, 'excerpt') ||
+      hasCol(header, 'highlights') ||
+      (hasCol(header, 'folder') && hasCol(header, 'cover'))
+    ) {
+      id = 'raindrop-csv';
+    }
+    return { profile: profileOf(id), mapping: csvMapping(header) };
+  }
+
+  if (source === 'html') {
+    const head = content.slice(0, 4000).toLowerCase();
+    const isPocket = head.includes('time_added=') || (head.includes('tags=') && !head.includes('add_date='));
+    return {
+      profile: profileOf(isPocket ? 'pocket-html' : 'html'),
+      mapping: [
+        mapping('url', '网址', 'A href'),
+        mapping('title', '标题', 'A 文本'),
+        mapping('tags', '标签', 'TAGS 属性'),
+        mapping('folder', '文件夹 → 标签', 'H3 目录'),
+        mapping('addedAt', '收藏时间', isPocket ? 'TIME_ADDED 属性' : 'ADD_DATE 属性'),
+      ],
+    };
+  }
+
+  let data: unknown = null;
+  try {
+    data = JSON.parse(content);
+  } catch {
+    data = null;
+  }
+  const lists = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object' && Array.isArray((data as { items?: unknown }).items)
+      ? (data as { items: unknown[] }).items
+      : data && typeof data === 'object' && Array.isArray((data as { bookmarks?: unknown }).bookmarks)
+        ? (data as { bookmarks: unknown[] }).bookmarks
+        : [];
+
+  const isTagNest =
+    data && typeof data === 'object' && (data as { application?: unknown }).application === 'TagNest';
+  const sample = (lists[0] ?? {}) as Record<string, unknown>;
+  const isOmnivore =
+    !isTagNest &&
+    (['given_url', 'saved_at', 'state', 'labels'].some((k) => k in sample) ||
+      (data && typeof data === 'object' && 'items' in (data as object) && 'labels' in sample));
+
+  let id: ImportProfileId = 'json';
+  if (isTagNest) id = 'tagnest-json';
+  else if (isOmnivore) id = 'omnivore-json';
+
+  return {
+    profile: profileOf(id),
+    mapping: [
+      mapping('url', '网址', 'url / uri'),
+      mapping('title', '标题', 'title / name'),
+      mapping('description', '描述', 'description / excerpt'),
+      mapping('note', '笔记', 'note'),
+      mapping('tags', '标签', 'tags / labels'),
+      mapping('folder', '文件夹 → 标签', 'categoryPath / folder'),
+      mapping('addedAt', '收藏时间', 'createdAt / created'),
+      ...(id === 'tagnest-json'
+        ? [mapping('snapshotKey', '快照引用', 'snapshotKey / snapshotKeys')]
+        : []),
+      ...(id === 'omnivore-json' ? [mapping('isArchived', '归档状态', 'state')] : []),
+    ],
+  };
 }

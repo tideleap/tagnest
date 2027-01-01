@@ -20,12 +20,24 @@
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `format` | `json` | `json` / `html`（Netscape 书签格式）/ `csv` |
+| `format` | `json` | `json` / `html`（Netscape 书签格式）/ `csv` / `md`（Markdown / Obsidian 包，zip） |
+| `includeContent` | `format=md` 时为 `1`，否则 `0` | 是否附带已抓取的正文 `contentText`（JSON）或 `## 正文` 小节（Markdown） |
 | `includeTrash` | `1` | 是否包含软删（回收站）书签 |
 | `includeTags` | `1` | 是否内嵌每个书签的标签 |
 | `includeMetadata` | `1` | 是否内嵌 `note` / `description` / `aiSummary` |
 | `includeVisits` | `1` | 是否内嵌 `visitCount` / `lastVisitedAt` |
 | `pretty` | `0` | 是否美化打印 JSON |
+
+## Markdown / Obsidian 包（`format=md`，FE-5）
+
+`GET /api/export?format=md` 返回 `application/zip`（`tagnest-<stamp>-markdown.zip`），可直接解压进 Obsidian / Logseq 库。包内结构（零依赖 STORE 方式 zip，UTF-8 文件名，标准 CRC32）：
+
+- `index.md`：标题、导出时间、集合清单，以及每条书签的 Markdown 链接（`- [标题](bookmarks/<slug>.md) — <url>`，方括号会被转义）。
+- `bookmarks/<slug>.md`：每条书签一个文件，`slug = markdownSlug(title, id)` —— NFKC 规范化、去除 `\ / : * ? " < > | # ^ [ ]`、保留中文、截断到 60 字符、追加 `-<id 前 8 位>` 防重名；空标题回退为 `bookmark`。
+  - YAML frontmatter：`title` / `url` / `created` / `updated` / `tags` / `collections`（非空时）/ `favorite` / `archived` / `snapshot`（存在快照时）。
+  - 正文：`# 标题`、`<url>`、描述、`> ai_summary` 引用块、`## 笔记`（note）；当 `includeContent` 为真（md 默认开启）时追加 `## 正文`（`content_text`）。
+- 单次导出上限 `10000` 条（`MAX_MD_ENTRIES`），超出部分不打包；正文为空的书签不写 `## 正文`。
+- 私密书签与含私密标签的书签遵循同一 `PRIVATE_BOOKMARK_CLAUSE`，不会出现在包内。
 
 ## 快照引用（Y4）
 

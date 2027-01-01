@@ -203,8 +203,10 @@ describe('buildWhere with search syntax', () => {
 
   it('ANDs multiple text tokens in LIKE mode', () => {
     const { sql, params } = buildWhere({ ...base, q: 'react hooks' }, false);
-    // Two independent LIKE groups, each with four field bindings.
-    expect(sql.match(/LIKE \? ESCAPE/g)?.length).toBe(8);
+    // Two independent LIKE groups, each with five field bindings (title, url,
+    // description, note and the FE-2 persisted content_text).
+    expect(sql.match(/LIKE \? ESCAPE/g)?.length).toBe(10);
+    expect(sql).toContain('b.content_text');
     expect(sql).toContain(' AND ');
     expect(params).toContain('%react%');
     expect(params).toContain('%hooks%');

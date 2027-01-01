@@ -14,9 +14,10 @@ const EXPORT_FORMAT_OPTIONS = [
   { value: 'json', label: 'TagNest JSON 格式（推荐）' },
   { value: 'html', label: 'HTML 书签（Netscape）' },
   { value: 'csv', label: 'CSV 表格' },
+  { value: 'md', label: 'Markdown / Obsidian 包（zip）' },
 ];
 
-type ExportFormat = 'json' | 'html' | 'csv';
+type ExportFormat = 'json' | 'html' | 'csv' | 'md';
 
 /**
  * R2 storage management: usage footprint, full JSON export, and snapshot
@@ -33,6 +34,7 @@ export function StorageSection() {
   const [includeMetadata, setIncludeMetadata] = useState(true);
   const [pretty, setPretty] = useState(false);
   const [includeVisits, setIncludeVisits] = useState(true);
+  const [includeContent, setIncludeContent] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [showCleanupConfirm, setShowCleanupConfirm] = useState(false);
@@ -48,6 +50,7 @@ export function StorageSection() {
       qs.set('includeMetadata', includeMetadata ? '1' : '0');
       qs.set('includeVisits', includeVisits ? '1' : '0');
       qs.set('pretty', pretty ? '1' : '0');
+      qs.set('includeContent', includeContent ? '1' : '0');
 
       const { blob, filename } = await downloadBlob(`/export?${qs.toString()}`);
       const url = URL.createObjectURL(blob);
@@ -98,7 +101,7 @@ export function StorageSection() {
       </Card>
 
       {/* 导出数据 */}
-      <Card title="导出数据" description="导出 JSON 备份用于迁移与归档。">
+      <Card title="导出数据" description="导出完整备份用于迁移与归档；Markdown 包可直接放进 Obsidian / Logseq。">
         {preview.isLoading || !preview.data ? (
           <Skeleton className="h-40 w-full" />
         ) : (
@@ -137,6 +140,11 @@ export function StorageSection() {
                   checked={includeVisits}
                   onChange={(e) => setIncludeVisits(e.target.checked)}
                   label="包含点击统计"
+                />
+                <Checkbox
+                  checked={includeContent}
+                  onChange={(e) => setIncludeContent(e.target.checked)}
+                  label="包含已抓取的正文（JSON / Markdown）"
                 />
                 <Checkbox
                   checked={pretty}

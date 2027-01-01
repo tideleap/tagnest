@@ -47,7 +47,24 @@ export interface HealthReport {
    * probes.
    */
   score: number;
+  /** Persisted `dead` entries (FE-3); empty until a probe has run. */
+  deadLinks: HealthLinkIssue[];
+  /** Persisted inconclusive entries (auth / suspicious). */
+  suspectLinks: HealthLinkIssue[];
+  /** Live bookmarks probed at least once. */
+  checkedCount: number;
 }
+
+export interface HealthLinkIssue {
+  id: string;
+  url: string;
+  title: string;
+  status: ProbeStatus;
+  httpStatus: number | null;
+  checkedAt: string | null;
+}
+
+const MAX_LINK_ISSUES = 100;
 
 const MAX_DUPLICATE_GROUPS = 100;
 
@@ -125,7 +142,59 @@ export async function buildHealthReport(env: Env, userId: string): Promise<Healt
       ? 100
       : Math.max(0, Math.min(100, Math.round(100 * (1 - issues / liveTotal))));
 
-  return { liveTotal, duplicateGroups: groups, duplicateExtra, orphanTags, score };
+  // FE-3: persisted liveness state (written by the probe endpoint and the
+  // scheduled link-health job). Kept out of the score on purpose — a login
+  // wall must never look like a structural defect.
+  const issueRows = await env.DB.prepare(
+    `SELECT b.id, b.url, b.title, b.health_status, b.health_http, b.health_checked_at
+       FROM bookmarks b
+      WHERE b.user_id = ? AND b.deleted_at IS NULL AND ${PRIVATE_BOOKMARK_CLAUSE}
+        AND b.health_status IN ('dead', 'auth', 'suspicious')
+      ORDER BY b.health_checked_at DESC, b.id DESC
+      LIMIT ?`,
+  )
+    .bind(userId, MAX_LINK_ISSUES)
+    .all<{
+      id: string;
+      url: string;
+      title: string;
+      health_status: ProbeStatus;
+      health_http: number | null;
+      health_checked_at: string | null;
+    }>();
+
+  const toIssue = (r: (typeof issueRows.results)[number]): HealthLinkIssue => ({
+    id: r.id,
+    url: r.url,
+    title: r.title,
+    status: r.health_status,
+    httpStatus: r.health_http == null ? null : Number(r.health_http),
+    checkedAt: r.health_checked_at ?? null,
+  });
+  const deadLinks = issueRows.results.filter((r) => r.health_status === 'dead').map(toIssue);
+  const suspectLinks = issueRows.results
+    .filter((r) => r.health_status === 'auth' || r.health_status === 'suspicious')
+    .map(toIssue);
+
+  const checkedRow = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM bookmarks b
+      WHERE b.user_id = ? AND b.deleted_at IS NULL AND b.health_checked_at IS NOT NULL
+        AND ${PRIVATE_BOOKMARK_CLAUSE}`,
+  )
+    .bind(userId)
+    .first<{ c: number }>();
+  const checkedCount = Number(checkedRow?.c ?? 0);
+
+  return {
+    liveTotal,
+    duplicateGroups: groups,
+    duplicateExtra,
+    orphanTags,
+    score,
+    deadLinks,
+    suspectLinks,
+    checkedCount,
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -274,4 +343,51 @@ export async function probeBookmarks(
     Array.from({ length: Math.min(PROBE_CONCURRENCY, targets.length) }, () => work()),
   );
   return results;
+}
+
+/**
+ * FE-3: persists probe outcomes onto the bookmark rows (and nothing else —
+ * cleanup still goes through the trash endpoint). Batched because D1 caps a
+ * batch at 100 statements and PROBE_MAX_IDS is 20.
+ */
+export async function recordProbeResults(
+  env: Env,
+  userId: string,
+  results: ProbeResult[],
+): Promise<void> {
+  if (results.length === 0) return;
+  const ts = new Date().toISOString();
+  const statements = results.map((r) =>
+    env.DB.prepare(
+      `UPDATE bookmarks AS b
+          SET health_status = ?, health_http = ?, health_checked_at = ?
+        WHERE b.id = ? AND b.user_id = ? AND b.deleted_at IS NULL AND ${PRIVATE_BOOKMARK_CLAUSE}`,
+    ).bind(r.status, r.httpStatus, ts, r.id, userId),
+  );
+  for (let i = 0; i < statements.length; i += 50) {
+    await env.DB.batch(statements.slice(i, i + 50));
+  }
+}
+
+/**
+ * Picks the next batch of bookmarks to probe for the scheduled link-health
+ * job: never-checked rows first, then least-recently checked, so repeated
+ * ticks sweep the whole library without re-hammering the same links.
+ */
+export async function listProbeCandidates(
+  env: Env,
+  userId: string,
+  limit = PROBE_MAX_IDS,
+): Promise<string[]> {
+  const rows = await env.DB.prepare(
+    `SELECT b.id FROM bookmarks b
+      WHERE b.user_id = ? AND b.deleted_at IS NULL AND b.is_archived = 0
+        AND ${PRIVATE_BOOKMARK_CLAUSE}
+      ORDER BY CASE WHEN b.health_checked_at IS NULL THEN 0 ELSE 1 END,
+               b.health_checked_at ASC, b.created_at DESC
+      LIMIT ?`,
+  )
+    .bind(userId, limit)
+    .all<{ id: string }>();
+  return rows.results.map((r) => r.id);
 }

@@ -156,6 +156,11 @@ export function mapBookmark(row: Row, tags: Tag[]): Bookmark {
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
     deletedAt: (row.deleted_at as string | null) ?? null,
+    hasContent: Number(row.content_chars ?? 0) > 0,
+    contentFetchedAt: (row.content_fetched_at as string | null) ?? null,
+    healthStatus: (row.health_status as Bookmark['healthStatus']) ?? null,
+    healthHttp: row.health_http == null ? null : Number(row.health_http),
+    healthCheckedAt: (row.health_checked_at as string | null) ?? null,
   };
 }
 
@@ -179,7 +184,9 @@ const BOOKMARK_COLUMNS = `
   b.id, b.url, b.title, b.description, b.favicon_url, b.cover_url, b.snapshot_key,
   b.snapshot_keys, b.note,
   b.ai_summary, b.is_favorite, b.is_archived, b.visit_count, b.last_visited_at,
-  b.manual_order, b.created_at, b.updated_at, b.deleted_at
+  b.manual_order, b.created_at, b.updated_at, b.deleted_at,
+  b.content_fetched_at, b.health_status, b.health_http, b.health_checked_at,
+  LENGTH(COALESCE(b.content_text, '')) AS content_chars
 `;
 
 /**
@@ -494,6 +501,18 @@ function scopeClause(scope: BookmarkScope): ScopeClause {
   }
 }
 
+export type SearchFilterState = 'favorite' | 'archived' | 'inbox' | 'untagged';
+
+/** Structured `key:value` filters (FE-2 operator expansion). */
+export interface SearchFilters {
+  /** `is:favorite` / `is:archived` / `is:inbox` / `is:untagged`. */
+  states: SearchFilterState[];
+  /** `after:YYYY-MM-DD` — created_at on or after that UTC day. */
+  after: string | null;
+  /** `has:snapshot` / `has:content`. */
+  has: Array<'snapshot' | 'content'>;
+}
+
 export interface ParsedSearch {
   /** Bare words and quoted phrases that must each appear in the text fields. */
   tokens: string[];
@@ -501,11 +520,20 @@ export interface ParsedSearch {
   tags: string[];
   /** `domain:host` filters — the host itself or any subdomain of it. */
   domains: string[];
+  /**
+   * Present only when at least one structured filter was supplied, so callers
+   * (and existing tests) that only care about tokens/tags/domains keep the
+   * original three-key shape.
+   */
+  filters?: SearchFilters;
 }
 
+const FILTER_STATES: SearchFilterState[] = ['favorite', 'archived', 'inbox', 'untagged'];
+const FILTER_HAS: Array<'snapshot' | 'content'> = ['snapshot', 'content'];
+
 /**
- * Splits a search string into required text tokens plus `tag:` / `domain:`
- * filters.
+ * Splits a search string into required text tokens plus `tag:` / `domain:` /
+ * `is:` / `after:` / `has:` filters.
  *
  * Double quotes group a phrase; everything else splits on whitespace. Unquoted
  * multi-word input therefore means AND — `react hooks` finds bookmarks that
@@ -519,6 +547,9 @@ export function parseSearchQuery(raw: string): ParsedSearch {
   const tokens: string[] = [];
   const tags: string[] = [];
   const domains: string[] = [];
+  const states: SearchFilterState[] = [];
+  const has: Array<'snapshot' | 'content'> = [];
+  let after: string | null = null;
 
   const re = /"([^"]*)"|(\S+)/g;
   let m: RegExpExecArray | null;
@@ -532,11 +563,35 @@ export function parseSearchQuery(raw: string): ParsedSearch {
     } else if (lower.startsWith('domain:') && piece.length > 7) {
       const host = piece.slice(7).trim().toLowerCase().replace(/^www\./, '');
       if (host) domains.push(host);
+    } else if (lower.startsWith('is:') && piece.length > 3) {
+      const state = lower.slice(3) as SearchFilterState;
+      // An unrecognised value is not a filter — keep it as a literal token so
+      // the old behaviour (search the text as typed) is preserved.
+      if (FILTER_STATES.includes(state)) {
+        if (!states.includes(state)) states.push(state);
+      } else {
+        tokens.push(piece);
+      }
+    } else if (lower.startsWith('after:') && piece.length > 6) {
+      const date = piece.slice(6).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) after = date;
+      else tokens.push(piece);
+    } else if (lower.startsWith('has:') && piece.length > 4) {
+      const what = lower.slice(4) as 'snapshot' | 'content';
+      if (FILTER_HAS.includes(what)) {
+        if (!has.includes(what)) has.push(what);
+      } else {
+        tokens.push(piece);
+      }
     } else {
       tokens.push(piece);
     }
   }
-  return { tokens, tags, domains };
+  const parsed: ParsedSearch = { tokens, tags, domains };
+  if (states.length > 0 || has.length > 0 || after) {
+    parsed.filters = { states, after, has };
+  }
+  return parsed;
 }
 
 /**
@@ -567,11 +622,40 @@ function textSearchClause(tokens: string[], useFts: boolean): ScopeClause {
     parts.push(
       `(b.title LIKE ? ESCAPE '\\' OR b.url LIKE ? ESCAPE '\\'
         OR COALESCE(b.description,'') LIKE ? ESCAPE '\\'
-        OR COALESCE(b.note,'') LIKE ? ESCAPE '\\')`,
+        OR COALESCE(b.note,'') LIKE ? ESCAPE '\\'
+        OR COALESCE(b.content_text,'') LIKE ? ESCAPE '\\')`,
     );
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like);
   }
   return { sql: `(${parts.join(' AND ')})`, params };
+}
+
+/**
+ * Builds a one-line excerpt around the first matched token (FE-2).
+ *
+ * Pure and synchronous: callers pass the stored page text (or description /
+ * note) and the same tokens that filtered the row. Returns null when none of
+ * the tokens appears verbatim — no snippet beats a misleading one.
+ */
+export function buildSearchSnippet(
+  text: string | null | undefined,
+  tokens: string[],
+  radius = 28,
+): string | null {
+  if (!text) return null;
+  const collapsed = text.replace(/\s+/g, ' ').trim();
+  if (!collapsed) return null;
+  const lower = collapsed.toLowerCase();
+  for (const token of tokens) {
+    const needle = token.toLowerCase();
+    if (!needle) continue;
+    const at = lower.indexOf(needle);
+    if (at === -1) continue;
+    const start = Math.max(0, at - radius);
+    const end = Math.min(collapsed.length, at + token.length + radius);
+    return `${start > 0 ? '…' : ''}${collapsed.slice(start, end)}${end < collapsed.length ? '…' : ''}`;
+  }
+  return null;
 }
 
 /** Matches `url_key` for the host itself or any subdomain of it. */
@@ -636,6 +720,40 @@ export function buildWhere(p: ListParams, useFts: boolean): ScopeClause {
       const clause = domainClause(domain);
       parts.push(clause.sql);
       params.push(...clause.params);
+    }
+    const filters = parsed.filters;
+    if (filters) {
+      for (const state of filters.states) {
+        if (state === 'favorite') {
+          parts.push('(b.deleted_at IS NULL AND b.is_favorite = 1)');
+        } else if (state === 'archived') {
+          parts.push('(b.deleted_at IS NULL AND b.is_archived = 1)');
+        } else if (state === 'inbox') {
+          parts.push(
+            `(b.deleted_at IS NULL AND b.is_archived = 0
+              AND NOT EXISTS (SELECT 1 FROM bookmark_tags bt WHERE bt.bookmark_id = b.id))`,
+          );
+        } else if (state === 'untagged') {
+          parts.push(
+            `(b.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM bookmark_tags bt WHERE bt.bookmark_id = b.id))`,
+          );
+        }
+      }
+      if (filters.after) {
+        // Plain string comparison on the ISO timestamp: created_at is always
+        // stored as UTC ISO-8601, so `>= 'YYYY-MM-DDT00:00:00.000Z'` is exact
+        // and keeps the index on (user_id, created_at) usable.
+        parts.push('b.created_at >= ?');
+        params.push(`${filters.after}T00:00:00.000Z`);
+      }
+      for (const what of filters.has) {
+        if (what === 'snapshot') {
+          parts.push('b.snapshot_key IS NOT NULL');
+        } else if (what === 'content') {
+          parts.push(`COALESCE(b.content_text, '') <> ''`);
+        }
+      }
     }
   }
 
@@ -719,6 +837,12 @@ export async function listBookmarks(env: Env, p: ListParams) {
 
   const items = page.map((r) => mapBookmark(r, tagMap.get(r.id as string) ?? []));
 
+  // FE-2: attach a hit excerpt around the matched term. Fetched separately so
+  // the normal list path never carries the (large) content_text column.
+  if (parsed && parsed.tokens.length > 0 && items.length > 0) {
+    await attachSearchSnippets(env, p.userId, items, parsed.tokens);
+  }
+
   let nextCursor: string | null = null;
   if (hasMore && page.length > 0) {
     const last = page[page.length - 1];
@@ -726,6 +850,40 @@ export async function listBookmarks(env: Env, p: ListParams) {
   }
 
   return { items, nextCursor, total };
+}
+
+/**
+ * Loads `content_text` for one result page and stamps `searchSnippet` onto the
+ * matching bookmarks. Chunked at D1_IN_CHUNK (99 values + the user_id bind) so
+ * a 100-row page never trips D1's 100-parameter cap.
+ */
+async function attachSearchSnippets(
+  env: Env,
+  userId: string,
+  items: Bookmark[],
+  tokens: string[],
+): Promise<void> {
+  const byId = new Map(items.map((b) => [b.id, b]));
+  const ids = items.map((b) => b.id);
+  for (let i = 0; i < ids.length; i += D1_IN_CHUNK) {
+    const chunk = ids.slice(i, i + D1_IN_CHUNK);
+    const ph = chunk.map(() => '?').join(',');
+    const rows = await env.DB.prepare(
+      `SELECT id, description, note, content_text FROM bookmarks
+        WHERE user_id = ? AND id IN (${ph})`,
+    )
+      .bind(userId, ...chunk)
+      .all<{ id: string; description: string | null; note: string | null; content_text: string | null }>();
+    for (const r of rows.results) {
+      const item = byId.get(r.id);
+      if (!item) continue;
+      const snippet =
+        buildSearchSnippet(r.content_text, tokens) ??
+        buildSearchSnippet(r.description, tokens) ??
+        buildSearchSnippet(r.note, tokens);
+      if (snippet) item.searchSnippet = snippet;
+    }
+  }
 }
 
 /**
