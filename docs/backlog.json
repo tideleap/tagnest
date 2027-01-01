@@ -2691,7 +2691,7 @@
         {
           "type": "grep",
           "path": "package.json",
-          "pattern": "\"version\": \"1.4.0\""
+          "pattern": "\"version\": \"1.4.1\""
         }
       ],
       "note": "根因：关于页「版本」是 package.json 里从未变动的 1.0.0，既不能回答线上跑的是哪个版本，也不能回答当前页面加载的是哪个版本。修复：新增 shared/build.ts 作为唯一事实源（APP_VERSION=1.1.0 同步 package.json、BUILD_VERSION=2027-01-01-about-version），vite 定义 __APP_VERSION__/__APP_BUILD__/__APP_COMMIT__ 并烘焙进前端产物，functions/_lib/health.ts 复用同一常量并在 /api/health 新增 version 字段；AboutSection 重排为 应用版本(v1.1.0) / 线上版本(version + build，来自 /api/health) / 本地版本(version + build + 构建提交，来自当前 bundle) / 版本状态(与线上一致 positive；不一致 caution + 刷新页面 + 重新检查；无法确认 neutral)；appHealth staleTime 5min→60s；vitest.ui.config 复用 shared/build 常量；新增 tests/build-identity.test.ts 防止 package.json 与 APP_VERSION 漂移。"
@@ -3063,6 +3063,35 @@
         { "type": "grep", "path": "src/components/organize/AutoOrganizePanel.test.tsx", "pattern": "AutoOrganizePanel" }
       ],
       "note": "tests/_support/sqliteD1.ts 用 node:sqlite 执行全部 32 个真实迁移；145 条仿真凌乱书签（含 16 条近重复、成人隔离、杂乱导入目录、中英混杂与长尾域名）端到端评测：覆盖率 100%、uncategorized=0、其他 4.76%、站点一致性 0 违规、重复率 0%、深度 ≤2 且无单书签站点文件夹、主题标签覆盖 95.2%、writeback/sync-pull 100% 一致、二次整理与二次浏览器计划零操作；带标签准确率 129/129。"
+    },
+    {
+      "id": "AOV3-5",
+      "title": "「其他」残留治理：领域根书签按站点分段、其他/未分类不再作为受保护浏览器分类、规则无解时沿用既有分类",
+      "source": "用户反馈「怎么还是那么多其他」",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "src/components/library/CategoryView.tsx", "pattern": "bucketBySite" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "JUNK_FOLDER_KEYS" },
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "isCatchAllRoot" },
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "keptExisting" },
+        { "type": "grep", "path": "tests/auto-organize-eval.test.ts", "pattern": "heals browser_folder placements parked in 其他" }
+      ],
+      "note": "三处真实成因：(1) CategoryView 把领域根下的书签（扁平化的单书签站点）统一渲染成「其他」小节，改为按站点 bucketBySite 分段；(2) 旧版写回的「其他」浏览器文件夹被 sync-push 接受为受保护 browser_folder，且 auto-organize 跳过所有 browser_folder，导致永远停在「其他」——现将 其他/其它/other 列入垃圾目录、auto-organize 对落在 其他/未分类 的 browser_folder 不再保护（仅在非其他受控分类时才保护），normalizeBrowserCategoryPath 亦拒绝 其他 顶级路径；(3) 规则无信号（source=default）且书签已有非其他分类时沿用原分类（keptExisting），避免确定性整理把既有正确分类降级为其他，面板同步展示 其他/保留/受保护 数量。"
+    },
+    {
+      "id": "AOV3-6",
+      "title": "长尾站点覆盖扩展：600+ 站点规则、域名线索启发式、教育后缀兜底与热门站回归测试",
+      "source": "用户反馈「怎么还是那么多其他」",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "matchHostTokenRule" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "matchTldRule" },
+        { "type": "grep", "path": "tests/classification-rules.test.ts", "pattern": "popular sites always leave" },
+        { "type": "grep", "path": "tests/classification-rules.test.ts", "pattern": "HOST_TOKEN_RULES" }
+      ],
+      "note": "SITE_DOMAIN_RULES 由 165 扩至 597 条（覆盖百度/微博/抖音/小红书/淘宝/1688/腾讯视频/QQ音乐/网易邮箱/东方财富/同花顺/智联/前程无忧/脉脉/贴吧外的主流中文站与 Notion/Zotero/Tripadvisor 等海外长尾）；新增 HOST_TOKEN_RULES 域名标签启发式（news./map./pay./learn./shop. 等，短 token 必须整标签匹配避免 mail→ai、example→exam 误命中）与 edu 后缀兜底；单测 9 用例，80 个热门站点断言全部脱离「其他」，并校验站点表唯一性与域合法性。"
     }
   ]
 }

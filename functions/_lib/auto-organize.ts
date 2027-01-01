@@ -9,7 +9,7 @@ import {
   setBookmarkTags,
   ensureTags,
 } from './db';
-import { deriveCategoryPaths, ensureCategoryPath } from './ai/store';
+import { deriveCategoryPaths, deriveCategoryPathFromNodes, ensureCategoryPath, loadTagNodes } from './ai/store';
 import { ADULT_TAG_NAME, looksAdult } from './ai/adult';
 import { foldHost, urlKey } from './urlkey';
 import { siteFolderName } from '../../shared/categoryScheme';
@@ -111,6 +111,18 @@ export async function organizeBookmarks(
   const placementByBookmark = new Map<string, PlacementRow>();
   for (const p of placementRows.results) placementByBookmark.set(p.bookmark_id, p);
 
+  // Current placement paths — used to tell a meaningful manual browser folder
+  // apart from a catch-all 其他/未分类 bucket that must stay re-organisable.
+  const tagNodes = await loadTagNodes(env, userId);
+  const currentRootOf = (placement: PlacementRow | undefined): string | null => {
+    if (!placement) return null;
+    const path = deriveCategoryPathFromNodes(tagNodes, placement.tag_id);
+    return path?.[0] ?? null;
+  };
+  /** True when a placement points nowhere useful (其他 / 未分类 / missing tag). */
+  const isCatchAllRoot = (root: string | null): boolean =>
+    !root || root === '其他' || root === UNCATEGORIZED_NAME || root === ADULT_TAG_NAME;
+
   // 2. Deduplicate (exact urlKey + near-duplicate host|title).
   //    Single ordered pass over the library (oldest first): every row is
   //    compared ONLY against previously seen canonical rows, so a bookmark
@@ -211,9 +223,15 @@ export async function organizeBookmarks(
   }
 
   let skippedProtected = 0;
+  let keptExisting = 0;
   for (const row of inScope) {
     const placement = placementByBookmark.get(row.id);
-    if (placement?.source === 'browser_folder' && !opts.force) {
+    const currentRoot = currentRootOf(placement);
+    // Only a *meaningful* manual browser folder is protected. A browser_folder
+    // placement sitting in the catch-all 其他 bucket (written back by earlier
+    // AI runs / old exports) must stay re-organisable, otherwise the user is
+    // stuck with 其他 forever unless they tick "覆盖".
+    if (placement?.source === 'browser_folder' && !isCatchAllRoot(currentRoot) && !opts.force) {
       skippedProtected += 1;
       continue;
     }
@@ -222,7 +240,16 @@ export async function organizeBookmarks(
       continue;
     }
     const c = classified.get(row.id);
-    if (c) planned.push({ id: row.id, domain: c.domain, site: c.site });
+    if (!c) continue;
+    // Never downgrade a good existing classification to 其他: when the
+    // deterministic pass has no signal (source='default') and the bookmark
+    // already sits in a real domain (e.g. an earlier AI/manual placement),
+    // leave that placement alone so auto-organize cannot increase 其他.
+    if (c.source === 'default' && !opts.force && !isCatchAllRoot(currentRoot)) {
+      keptExisting += 1;
+      continue;
+    }
+    planned.push({ id: row.id, domain: c.domain, site: c.site });
   }
 
   const hierarchy = planHierarchy(planned);
@@ -401,6 +428,7 @@ export async function organizeBookmarks(
     siteConsistencyViolations,
     syncReady,
     skippedProtected,
+    keptExisting,
     byDomain,
   };
 }

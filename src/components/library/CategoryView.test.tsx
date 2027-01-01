@@ -176,7 +176,9 @@ describe('CategoryView · 分类切换与站点分组', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: '技术' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'GitHub' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: '其他' })).toBeInTheDocument();
+    // Direct (flattened) bookmarks are labelled by their site — never 其他.
+    expect(screen.getByRole('heading', { level: 3, name: 'Bbc' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: '其他' })).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('在「技术」中搜索')).toBeInTheDocument();
     // 2 GitHub items + 1 direct item.
     expect(screen.getAllByRole('link')).toHaveLength(3);

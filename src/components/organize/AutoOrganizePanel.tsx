@@ -50,8 +50,9 @@ export function AutoOrganizePanel() {
       </div>
 
       <p className="text-2xs leading-relaxed text-ink-muted">
-        按「站点规则 → 主题关键词 → 导入目录」确定性归类，自动合并移动版与标题重复书签，
-        生成「领域 › 站点」两级浅层级与主题标签，并同步到浏览器书签分类。
+        按「站点规则 → 主题关键词 → 域名线索 → 导入目录」确定性归类，自动合并移动版与标题重复书签，
+        生成「领域 › 站点」两级浅层级与主题标签，并同步到浏览器书签分类。规则无更优结果时沿用原有分类，
+        不会把书签降级到「其他」。
       </p>
 
       {auto.data?.report && <ReportSummary report={auto.data.report} />}
@@ -63,11 +64,18 @@ function ReportSummary({ report }: { report: AutoOrganizeReport }) {
   const cells: Array<{ label: string; value: string }> = [
     { label: '已分类', value: String(report.classified) },
     { label: '未分类', value: String(report.uncategorized) },
+    { label: '其他', value: String(report.otherCount) },
     { label: '合并重复', value: String(report.duplicatesMerged) },
     { label: '新建文件夹', value: String(report.foldersCreated) },
-    { label: '新增主题标签', value: String(report.tagsAdded) },
     { label: '可同步', value: String(report.syncReady) },
   ];
+  const notes: string[] = [];
+  if (report.keptExisting > 0) {
+    notes.push(`${report.keptExisting} 条沿用原有分类（规则无更优结果，不会降级为其他）`);
+  }
+  if (report.skippedProtected > 0) {
+    notes.push(`${report.skippedProtected} 条位于手工浏览器文件夹，已保留；需要统一整理时勾选「覆盖手工浏览器分类」`);
+  }
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface px-3 py-2">
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -90,6 +98,13 @@ function ReportSummary({ report }: { report: AutoOrganizeReport }) {
             </span>
           ))}
       </div>
+      {notes.length > 0 && (
+        <ul className="flex flex-col gap-0.5 border-t border-line pt-2 text-2xs text-ink-muted">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

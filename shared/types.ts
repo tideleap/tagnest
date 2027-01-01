@@ -375,6 +375,8 @@ export interface AutoOrganizeReport {
   siteConsistencyViolations: number;
   syncReady: number;
   skippedProtected: number;
+  /** Bookmarks whose existing non-其他 classification was kept because rules had no better answer. */
+  keptExisting: number;
   byDomain: Record<string, number>;
 }
 

@@ -41,7 +41,7 @@ export interface ClassifiableInput {
   folderPath?: string[] | null;
 }
 
-export type RuleSource = 'site' | 'keyword' | 'folder' | 'default';
+export type RuleSource = 'site' | 'keyword' | 'host' | 'folder' | 'tld' | 'default';
 
 export interface DeterministicClassification {
   /** Always one of CATEGORY_DOMAINS (including 其他); NEVER 未分类. */
@@ -153,7 +153,7 @@ export const SITE_DOMAIN_RULES: ReadonlyArray<{ host: string; domain: string }> 
   { host: 'google.com', domain: '效率办公' },
   { host: 'microsoft.com', domain: '效率办公' },
   { host: 'dropbox.com', domain: '效率办公' },
-  { host: 'oneDrive.com', domain: '效率办公' },
+  { host: 'onedrive.com', domain: '效率办公' },
   { host: 'wolai.com', domain: '效率办公' },
   { host: 'flowus.cn', domain: '效率办公' },
 
@@ -229,7 +229,7 @@ export const SITE_DOMAIN_RULES: ReadonlyArray<{ host: string; domain: string }> 
   { host: 'alipay.com', domain: '金融理财' },
   { host: 'eastmoney.com', domain: '金融理财' },
   { host: 'xueqiu.com', domain: '金融理财' },
-  { host: 'sina.com.cn', domain: '金融理财' },
+  { host: 'sina.com.cn', domain: '阅读资讯' },
   { host: 'cnstock.com', domain: '金融理财' },
   { host: 'binance.com', domain: '金融理财' },
   { host: 'coinmarketcap.com', domain: '金融理财' },
@@ -245,6 +245,475 @@ export const SITE_DOMAIN_RULES: ReadonlyArray<{ host: string; domain: string }> 
   { host: 'liepin.com', domain: '工作职业' },
   { host: 'kanzhun.com', domain: '工作职业' },
   { host: 'nowcoder.com', domain: '工作职业' },
+
+  // ---- coverage expansion (v3.1): common CN + global long-tail sites ----
+  // 开发技术
+  { host: 'githubusercontent.com', domain: '开发技术' },
+  { host: 'gitee.com', domain: '开发技术' },
+  { host: 'coding.net', domain: '开发技术' },
+  { host: 'oschina.net', domain: '开发技术' },
+  { host: 'cnblogs.com', domain: '开发技术' },
+  { host: 'coolshell.cn', domain: '开发技术' },
+  { host: 'ruanyifeng.com', domain: '开发技术' },
+  { host: 'liaoxuefeng.com', domain: '开发技术' },
+  { host: 'infoq.com', domain: '开发技术' },
+  { host: 'w3.org', domain: '开发技术' },
+  { host: 'w3schools.com', domain: '开发技术' },
+  { host: 'runoob.com', domain: '开发技术' },
+  { host: 'developer.apple.com', domain: '开发技术' },
+  { host: 'developer.android.com', domain: '开发技术' },
+  { host: 'leetcode.cn', domain: '开发技术' },
+  { host: 'atcoder.jp', domain: '开发技术' },
+  { host: 'codeforces.com', domain: '开发技术' },
+  { host: 'hackerrank.com', domain: '开发技术' },
+  { host: 'codewars.com', domain: '开发技术' },
+  { host: 'freecodecamp.org', domain: '开发技术' },
+  { host: 'javascript.info', domain: '开发技术' },
+  { host: 'reactjs.org', domain: '开发技术' },
+  { host: 'vitejs.dev', domain: '开发技术' },
+  { host: 'nextjs.org', domain: '开发技术' },
+  { host: 'svelte.dev', domain: '开发技术' },
+  { host: 'angular.dev', domain: '开发技术' },
+  { host: 'nuxt.com', domain: '开发技术' },
+  { host: 'expressjs.com', domain: '开发技术' },
+  { host: 'nestjs.com', domain: '开发技术' },
+  { host: 'djangoproject.com', domain: '开发技术' },
+  { host: 'flask.palletsprojects.com', domain: '开发技术' },
+  { host: 'spring.io', domain: '开发技术' },
+  { host: 'laravel.com', domain: '开发技术' },
+  { host: 'php.net', domain: '开发技术' },
+  { host: 'ruby-lang.org', domain: '开发技术' },
+  { host: 'swift.org', domain: '开发技术' },
+  { host: 'kotlinlang.org', domain: '开发技术' },
+  { host: 'dart.dev', domain: '开发技术' },
+  { host: 'flutter.dev', domain: '开发技术' },
+  { host: 'tensorflow.org', domain: '开发技术' },
+  { host: 'pytorch.org', domain: '开发技术' },
+  { host: 'scikit-learn.org', domain: '开发技术' },
+  { host: 'numpy.org', domain: '开发技术' },
+  { host: 'pandas.pydata.org', domain: '开发技术' },
+  { host: 'jupyter.org', domain: '开发技术' },
+  { host: 'git-scm.com', domain: '开发技术' },
+  { host: 'sourcegraph.com', domain: '开发技术' },
+  { host: 'jenkins.io', domain: '开发技术' },
+  { host: 'gradle.org', domain: '开发技术' },
+  { host: 'maven.apache.org', domain: '开发技术' },
+  { host: 'apache.org', domain: '开发技术' },
+  { host: 'postman.com', domain: '开发技术' },
+  { host: 'swagger.io', domain: '开发技术' },
+  { host: 'regex101.com', domain: '开发技术' },
+  { host: 'sqlite.org', domain: '开发技术' },
+  { host: 'postgresql.org', domain: '开发技术' },
+  { host: 'mysql.com', domain: '开发技术' },
+  { host: 'mongodb.com', domain: '开发技术' },
+  { host: 'redis.io', domain: '开发技术' },
+  { host: 'elastic.co', domain: '开发技术' },
+  { host: 'nginx.org', domain: '开发技术' },
+  { host: 'stackblitz.com', domain: '开发技术' },
+  { host: 'replit.com', domain: '开发技术' },
+  { host: 'juejin.im', domain: '开发技术' },
+  { host: 'toutiao.io', domain: '开发技术' },
+  { host: 'gitea.com', domain: '开发技术' },
+  { host: 'jetbrains.com', domain: '开发技术' },
+  { host: 'vscode.dev', domain: '开发技术' },
+  { host: 'code.visualstudio.com', domain: '开发技术' },
+
+  // 人工智能
+  { host: 'chatgpt.com', domain: '人工智能' },
+  { host: 'chat.openai.com', domain: '人工智能' },
+  { host: 'platform.openai.com', domain: '人工智能' },
+  { host: 'modelscope.cn', domain: '人工智能' },
+  { host: 'stability.ai', domain: '人工智能' },
+  { host: 'runwayml.com', domain: '人工智能' },
+  { host: 'deepmind.google', domain: '人工智能' },
+  { host: 'deepmind.com', domain: '人工智能' },
+  { host: 'gemini.google.com', domain: '人工智能' },
+  { host: 'aistudio.google.com', domain: '人工智能' },
+  { host: 'x.ai', domain: '人工智能' },
+  { host: 'perplexity.ai', domain: '人工智能' },
+  { host: 'poe.com', domain: '人工智能' },
+  { host: 'coze.cn', domain: '人工智能' },
+  { host: 'coze.com', domain: '人工智能' },
+  { host: 'dify.ai', domain: '人工智能' },
+  { host: 'langchain.com', domain: '人工智能' },
+  { host: 'llamaindex.ai', domain: '人工智能' },
+  { host: 'together.ai', domain: '人工智能' },
+  { host: 'groq.com', domain: '人工智能' },
+  { host: 'mistral.ai', domain: '人工智能' },
+  { host: 'qwen.ai', domain: '人工智能' },
+  { host: 'chatglm.cn', domain: '人工智能' },
+  { host: 'yiyan.baidu.com', domain: '人工智能' },
+  { host: 'kimi.moonshot.cn', domain: '人工智能' },
+  { host: 'moonshot.cn', domain: '人工智能' },
+  { host: 'doubao.com', domain: '人工智能' },
+  { host: 'yuanbao.tencent.com', domain: '人工智能' },
+  { host: 'windsurf.ai', domain: '人工智能' },
+  { host: 'codeium.com', domain: '人工智能' },
+  { host: 'tabnine.com', domain: '人工智能' },
+  { host: 'elevenlabs.io', domain: '人工智能' },
+  { host: 'suno.com', domain: '人工智能' },
+  { host: 'character.ai', domain: '人工智能' },
+  { host: 'civitai.com', domain: '人工智能' },
+  { host: 'openrouter.ai', domain: '人工智能' },
+  { host: 'siliconflow.cn', domain: '人工智能' },
+  { host: 'notebooklm.google.com', domain: '人工智能' },
+  { host: 'colab.research.google.com', domain: '人工智能' },
+
+  // 设计创意
+  { host: 'pixabay.com', domain: '设计创意' },
+  { host: 'canva.cn', domain: '设计创意' },
+  { host: 'huaban.com', domain: '设计创意' },
+  { host: '58pic.com', domain: '设计创意' },
+  { host: 'hellorf.com', domain: '设计创意' },
+  { host: 'gettyimages.com', domain: '设计创意' },
+  { host: 'shutterstock.com', domain: '设计创意' },
+  { host: 'freepik.com', domain: '设计创意' },
+  { host: 'envato.com', domain: '设计创意' },
+  { host: 'lottiefiles.com', domain: '设计创意' },
+  { host: 'rive.app', domain: '设计创意' },
+  { host: 'spline.design', domain: '设计创意' },
+  { host: 'remove.bg', domain: '设计创意' },
+  { host: 'tinypng.com', domain: '设计创意' },
+  { host: 'squoosh.app', domain: '设计创意' },
+  { host: 'photopea.com', domain: '设计创意' },
+  { host: 'adobe.com', domain: '设计创意' },
+  { host: 'affinity.serif.com', domain: '设计创意' },
+  { host: 'blender.org', domain: '设计创意' },
+  { host: 'uimovement.com', domain: '设计创意' },
+  { host: 'lapa.ninja', domain: '设计创意' },
+  { host: 'siteinspire.com', domain: '设计创意' },
+  { host: 'designspiration.com', domain: '设计创意' },
+  { host: 'fonts.google.com', domain: '设计创意' },
+  { host: 'fontsinuse.com', domain: '设计创意' },
+  { host: 'iconify.design', domain: '设计创意' },
+  { host: 'flaticon.com', domain: '设计创意' },
+  { host: 'fontawesome.com', domain: '设计创意' },
+  { host: 'lucide.dev', domain: '设计创意' },
+  { host: 'coolors.co', domain: '设计创意' },
+  { host: 'colorhunt.co', domain: '设计创意' },
+  { host: 'material.io', domain: '设计创意' },
+  { host: 'pinterest.com', domain: '设计创意' },
+  { host: 'mobbin.design', domain: '设计创意' },
+  { host: 'icons8.com', domain: '设计创意' },
+
+  // 云服务与运维
+  { host: 'cloud.tencent.com', domain: '云服务与运维' },
+  { host: 'huaweicloud.com', domain: '云服务与运维' },
+  { host: 'volcengine.com', domain: '云服务与运维' },
+  { host: 'ucloud.cn', domain: '云服务与运维' },
+  { host: 'qiniu.com', domain: '云服务与运维' },
+  { host: 'upyun.com', domain: '云服务与运维' },
+  { host: 'vultr.com', domain: '云服务与运维' },
+  { host: 'render.com', domain: '云服务与运维' },
+  { host: 'railway.app', domain: '云服务与运维' },
+  { host: 'workers.dev', domain: '云服务与运维' },
+  { host: 'r2.dev', domain: '云服务与运维' },
+  { host: 'grafana.com', domain: '云服务与运维' },
+  { host: 'prometheus.io', domain: '云服务与运维' },
+  { host: 'datadoghq.com', domain: '云服务与运维' },
+  { host: 'newrelic.com', domain: '云服务与运维' },
+  { host: 'uptimerobot.com', domain: '云服务与运维' },
+  { host: 'namecheap.com', domain: '云服务与运维' },
+  { host: 'godaddy.com', domain: '云服务与运维' },
+  { host: 'namesilo.com', domain: '云服务与运维' },
+  { host: 'dnspod.cn', domain: '云服务与运维' },
+  { host: 'letsencrypt.org', domain: '云服务与运维' },
+  { host: 'bt.cn', domain: '云服务与运维' },
+  { host: '1panel.cn', domain: '云服务与运维' },
+  { host: 'zerotier.com', domain: '云服务与运维' },
+  { host: 'tailscale.com', domain: '云服务与运维' },
+  { host: 'ngrok.com', domain: '云服务与运维' },
+  { host: 'oracle.com', domain: '云服务与运维' },
+  { host: 'openwrt.org', domain: '云服务与运维' },
+  { host: 'synology.com', domain: '云服务与运维' },
+  { host: 'truenas.com', domain: '云服务与运维' },
+  { host: 'qnap.com', domain: '云服务与运维' },
+
+  // 效率办公
+  { host: 'docs.google.com', domain: '效率办公' },
+  { host: 'drive.google.com', domain: '效率办公' },
+  { host: 'mail.google.com', domain: '效率办公' },
+  { host: 'calendar.google.com', domain: '效率办公' },
+  { host: 'meet.google.com', domain: '效率办公' },
+  { host: 'keep.google.com', domain: '效率办公' },
+  { host: 'translate.google.com', domain: '效率办公' },
+  { host: 'larksuite.com', domain: '效率办公' },
+  { host: 'work.weixin.qq.com', domain: '效率办公' },
+  { host: 'outlook.com', domain: '效率办公' },
+  { host: 'outlook.live.com', domain: '效率办公' },
+  { host: 'office.com', domain: '效率办公' },
+  { host: 'live.com', domain: '效率办公' },
+  { host: 'icloud.com', domain: '效率办公' },
+  { host: '126.com', domain: '效率办公' },
+  { host: '163.com', domain: '阅读资讯' },
+  { host: 'mail.163.com', domain: '效率办公' },
+  { host: 'asana.com', domain: '效率办公' },
+  { host: 'monday.com', domain: '效率办公' },
+  { host: 'clickup.com', domain: '效率办公' },
+  { host: 'atlassian.com', domain: '效率办公' },
+  { host: 'atlassian.net', domain: '效率办公' },
+  { host: 'discord.com', domain: '效率办公' },
+  { host: 'box.com', domain: '效率办公' },
+  { host: 'roamresearch.com', domain: '效率办公' },
+  { host: 'craft.do', domain: '效率办公' },
+  { host: 'xmind.cn', domain: '效率办公' },
+  { host: 'xmind.app', domain: '效率办公' },
+  { host: 'processon.com', domain: '效率办公' },
+  { host: 'boardmix.cn', domain: '效率办公' },
+  { host: 'kdocs.cn', domain: '效率办公' },
+  { host: 'mubu.com', domain: '效率办公' },
+  { host: 'zotero.org', domain: '效率办公' },
+  { host: 'endnote.com', domain: '效率办公' },
+  { host: 'calendly.com', domain: '效率办公' },
+  { host: 'typeform.com', domain: '效率办公' },
+  { host: 'airtable.com', domain: '效率办公' },
+  { host: 'teambition.com', domain: '效率办公' },
+  { host: 'edrawsoft.cn', domain: '效率办公' },
+  { host: 'diagrams.net', domain: '效率办公' },
+  { host: 'plantuml.com', domain: '效率办公' },
+  { host: 'excalidraw.com', domain: '效率办公' },
+  { host: 'tldraw.com', domain: '效率办公' },
+  { host: 'miro.com', domain: '效率办公' },
+
+  // 学习成长
+  { host: 'imooc.com', domain: '学习成长' },
+  { host: 'geekbang.org', domain: '学习成长' },
+  { host: 'ke.qq.com', domain: '学习成长' },
+  { host: 'study.163.com', domain: '学习成长' },
+  { host: 'open.163.com', domain: '学习成长' },
+  { host: 'ted.com', domain: '学习成长' },
+  { host: 'wikiwand.com', domain: '学习成长' },
+  { host: 'britannica.com', domain: '学习成长' },
+  { host: 'wikihow.com', domain: '学习成长' },
+  { host: 'shanbay.com', domain: '学习成长' },
+  { host: 'youdao.com', domain: '学习成长' },
+  { host: 'dict.cn', domain: '学习成长' },
+  { host: 'iciba.com', domain: '学习成长' },
+  { host: 'grammarly.com', domain: '学习成长' },
+  { host: 'zhihuishu.com', domain: '学习成长' },
+  { host: 'chaoxing.com', domain: '学习成长' },
+  { host: 'ocw.mit.edu', domain: '学习成长' },
+  { host: 'scholar.google.com', domain: '学习成长' },
+  { host: 'scholar.google.cn', domain: '学习成长' },
+  { host: 'xueersi.com', domain: '学习成长' },
+  { host: 'zuoyebang.com', domain: '学习成长' },
+  { host: 'koolearn.com', domain: '学习成长' },
+
+  // 阅读资讯
+  { host: 'mp.weixin.qq.com', domain: '阅读资讯' },
+  { host: 'weibo.com', domain: '阅读资讯' },
+  { host: 'weibo.cn', domain: '阅读资讯' },
+  { host: 'toutiao.com', domain: '阅读资讯' },
+  { host: 'news.sina.com.cn', domain: '阅读资讯' },
+  { host: 'sohu.com', domain: '阅读资讯' },
+  { host: 'ifeng.com', domain: '阅读资讯' },
+  { host: 'thepaper.cn', domain: '阅读资讯' },
+  { host: 'jiemian.com', domain: '阅读资讯' },
+  { host: 'caixin.com', domain: '阅读资讯' },
+  { host: 'cnbeta.com', domain: '阅读资讯' },
+  { host: 'ithome.com', domain: '阅读资讯' },
+  { host: 'solidot.org', domain: '阅读资讯' },
+  { host: 'geekpark.net', domain: '阅读资讯' },
+  { host: 'pingwest.com', domain: '阅读资讯' },
+  { host: 'tmtpost.com', domain: '阅读资讯' },
+  { host: 'qbitai.com', domain: '阅读资讯' },
+  { host: 'guokr.com', domain: '阅读资讯' },
+  { host: 'jianshu.com', domain: '阅读资讯' },
+  { host: 'goodreads.com', domain: '阅读资讯' },
+  { host: 'feedly.com', domain: '阅读资讯' },
+  { host: 'inoreader.com', domain: '阅读资讯' },
+  { host: 'flipboard.com', domain: '阅读资讯' },
+  { host: 'instapaper.com', domain: '阅读资讯' },
+  { host: 'getpocket.com', domain: '阅读资讯' },
+  { host: 'readwise.io', domain: '阅读资讯' },
+  { host: 'cubox.cc', domain: '阅读资讯' },
+  { host: 'dedao.cn', domain: '阅读资讯' },
+  { host: 'news.ycombinator.com', domain: '阅读资讯' },
+  { host: 'nytimes.com', domain: '阅读资讯' },
+  { host: 'reuters.com', domain: '阅读资讯' },
+  { host: 'theguardian.com', domain: '阅读资讯' },
+  { host: 'cnn.com', domain: '阅读资讯' },
+  { host: 'engadget.com', domain: '阅读资讯' },
+  { host: 'wired.com', domain: '阅读资讯' },
+  { host: 'arstechnica.com', domain: '阅读资讯' },
+  { host: 'economist.com', domain: '阅读资讯' },
+  { host: 'apnews.com', domain: '阅读资讯' },
+  { host: 'zaobao.com', domain: '阅读资讯' },
+  { host: 'huanqiu.com', domain: '阅读资讯' },
+  { host: 'chinadaily.com.cn', domain: '阅读资讯' },
+  { host: 'people.com.cn', domain: '阅读资讯' },
+  { host: 'xinhuanet.com', domain: '阅读资讯' },
+  { host: 'cctv.com', domain: '阅读资讯' },
+  { host: 'stcn.com', domain: '阅读资讯' },
+  { host: 'xiaoyuzhoufm.com', domain: '影音娱乐' },
+
+  // 影音娱乐
+  { host: 'v.qq.com', domain: '影音娱乐' },
+  { host: 'y.qq.com', domain: '影音娱乐' },
+  { host: 'mgtv.com', domain: '影音娱乐' },
+  { host: 'douyu.com', domain: '影音娱乐' },
+  { host: 'huya.com', domain: '影音娱乐' },
+  { host: 'douyin.com', domain: '影音娱乐' },
+  { host: 'kuaishou.com', domain: '影音娱乐' },
+  { host: 'ixigua.com', domain: '影音娱乐' },
+  { host: 'acfun.cn', domain: '影音娱乐' },
+  { host: 'tiktok.com', domain: '影音娱乐' },
+  { host: 'instagram.com', domain: '影音娱乐' },
+  { host: 'facebook.com', domain: '影音娱乐' },
+  { host: 'x.com', domain: '影音娱乐' },
+  { host: 'twitter.com', domain: '影音娱乐' },
+  { host: 'reddit.com', domain: '影音娱乐' },
+  { host: 'snapchat.com', domain: '影音娱乐' },
+  { host: 'threads.net', domain: '影音娱乐' },
+  { host: 'music.apple.com', domain: '影音娱乐' },
+  { host: 'tv.apple.com', domain: '影音娱乐' },
+  { host: 'podcasts.apple.com', domain: '影音娱乐' },
+  { host: 'kugou.com', domain: '影音娱乐' },
+  { host: 'kuwo.cn', domain: '影音娱乐' },
+  { host: 'migu.cn', domain: '影音娱乐' },
+  { host: 'imdb.com', domain: '影音娱乐' },
+  { host: 'rottentomatoes.com', domain: '影音娱乐' },
+  { host: 'letterboxd.com', domain: '影音娱乐' },
+  { host: 'steamcommunity.com', domain: '影音娱乐' },
+  { host: 'steamdb.info', domain: '影音娱乐' },
+  { host: 'gog.com', domain: '影音娱乐' },
+  { host: 'itch.io', domain: '影音娱乐' },
+  { host: 'nintendo.com', domain: '影音娱乐' },
+  { host: 'playstation.com', domain: '影音娱乐' },
+  { host: 'xbox.com', domain: '影音娱乐' },
+  { host: 'ea.com', domain: '影音娱乐' },
+  { host: 'ubisoft.com', domain: '影音娱乐' },
+  { host: 'play.google.com', domain: '影音娱乐' },
+  { host: 'bilibili.tv', domain: '影音娱乐' },
+
+  // 生活消费
+  { host: '1688.com', domain: '生活消费' },
+  { host: 'alibaba.com', domain: '生活消费' },
+  { host: 'vip.com', domain: '生活消费' },
+  { host: 'suning.com', domain: '生活消费' },
+  { host: 'dangdang.com', domain: '生活消费' },
+  { host: 'smzdm.com', domain: '生活消费' },
+  { host: 'xiachufang.com', domain: '生活消费' },
+  { host: 'meishij.net', domain: '生活消费' },
+  { host: 'douguo.com', domain: '生活消费' },
+  { host: 'haodf.com', domain: '生活消费' },
+  { host: 'boohee.com', domain: '生活消费' },
+  { host: 'dingxiangyisheng.com', domain: '生活消费' },
+  { host: 'lianjia.com', domain: '生活消费' },
+  { host: 'ke.com', domain: '生活消费' },
+  { host: 'anjuke.com', domain: '生活消费' },
+  { host: '58.com', domain: '生活消费' },
+  { host: 'fang.com', domain: '生活消费' },
+  { host: 'ziroom.com', domain: '生活消费' },
+  { host: 'babytree.com', domain: '生活消费' },
+  { host: 'youzan.com', domain: '生活消费' },
+  { host: 'autohome.com.cn', domain: '生活消费' },
+  { host: 'dongchedi.com', domain: '生活消费' },
+  { host: 'yiche.com', domain: '生活消费' },
+  { host: 'costco.com', domain: '生活消费' },
+  { host: 'walmart.com', domain: '生活消费' },
+  { host: 'target.com', domain: '生活消费' },
+  { host: 'ebay.com', domain: '生活消费' },
+  { host: 'etsy.com', domain: '生活消费' },
+  { host: 'shein.com', domain: '生活消费' },
+  { host: 'temu.com', domain: '生活消费' },
+  { host: 'uniqlo.com', domain: '生活消费' },
+  { host: 'nike.com', domain: '生活消费' },
+  { host: 'adidas.com', domain: '生活消费' },
+  { host: 'hm.com', domain: '生活消费' },
+  { host: 'zara.com', domain: '生活消费' },
+  { host: 'starbucks.com', domain: '生活消费' },
+  { host: 'mcdonalds.com', domain: '生活消费' },
+
+  // 出行地图
+  { host: 'gaode.com', domain: '出行地图' },
+  { host: 'ditu.google.cn', domain: '出行地图' },
+  { host: 'maps.apple.com', domain: '出行地图' },
+  { host: 'openstreetmap.org', domain: '出行地图' },
+  { host: 'trip.com', domain: '出行地图' },
+  { host: 'ly.com', domain: '出行地图' },
+  { host: 'tuniu.com', domain: '出行地图' },
+  { host: 'elong.com', domain: '出行地图' },
+  { host: 'skyscanner.com', domain: '出行地图' },
+  { host: 'skyscanner.cn', domain: '出行地图' },
+  { host: 'kayak.com', domain: '出行地图' },
+  { host: 'expedia.com', domain: '出行地图' },
+  { host: 'agoda.com', domain: '出行地图' },
+  { host: 'hotels.com', domain: '出行地图' },
+  { host: 'didiglobal.com', domain: '出行地图' },
+  { host: 'didichuxing.com', domain: '出行地图' },
+  { host: 'uber.com', domain: '出行地图' },
+  { host: 'lyft.com', domain: '出行地图' },
+  { host: 'moji.com', domain: '出行地图' },
+  { host: '12306.com', domain: '出行地图' },
+  { host: 'chinahighway.com', domain: '出行地图' },
+  { host: 'chebada.com', domain: '出行地图' },
+  { host: 'bus365.com', domain: '出行地图' },
+
+  // 金融理财
+  { host: 'finance.sina.com.cn', domain: '金融理财' },
+  { host: 'money.163.com', domain: '金融理财' },
+  { host: '10jqka.com.cn', domain: '金融理财' },
+  { host: 'wallstreetcn.com', domain: '金融理财' },
+  { host: 'jin10.com', domain: '金融理财' },
+  { host: 'cls.cn', domain: '金融理财' },
+  { host: 'yicai.com', domain: '金融理财' },
+  { host: 'ft.com', domain: '金融理财' },
+  { host: 'wsj.com', domain: '金融理财' },
+  { host: 'bloomberg.com', domain: '金融理财' },
+  { host: 'tradingview.com', domain: '金融理财' },
+  { host: 'investing.com', domain: '金融理财' },
+  { host: 'coingecko.com', domain: '金融理财' },
+  { host: 'etherscan.io', domain: '金融理财' },
+  { host: 'coinbase.com', domain: '金融理财' },
+  { host: 'okx.com', domain: '金融理财' },
+  { host: 'bybit.com', domain: '金融理财' },
+  { host: 'kraken.com', domain: '金融理财' },
+  { host: 'wise.com', domain: '金融理财' },
+  { host: 'payoneer.com', domain: '金融理财' },
+  { host: 'icbc.com.cn', domain: '金融理财' },
+  { host: 'ccb.com', domain: '金融理财' },
+  { host: 'boc.cn', domain: '金融理财' },
+  { host: 'abchina.com', domain: '金融理财' },
+  { host: 'bankcomm.com', domain: '金融理财' },
+  { host: 'cmbchina.com', domain: '金融理财' },
+  { host: 'psbc.com', domain: '金融理财' },
+  { host: 'spdb.com.cn', domain: '金融理财' },
+  { host: 'cib.com.cn', domain: '金融理财' },
+  { host: 'pingan.com', domain: '金融理财' },
+  { host: 'fund.eastmoney.com', domain: '金融理财' },
+  { host: 'quote.eastmoney.com', domain: '金融理财' },
+  { host: 'opensea.io', domain: '金融理财' },
+
+  // 工作职业
+  { host: 'zhaopin.com', domain: '工作职业' },
+  { host: '51job.com', domain: '工作职业' },
+  { host: 'maimai.cn', domain: '工作职业' },
+  { host: 'glassdoor.com', domain: '工作职业' },
+  { host: 'upwork.com', domain: '工作职业' },
+  { host: 'fiverr.com', domain: '工作职业' },
+  { host: 'freelancer.com', domain: '工作职业' },
+  { host: 'toptal.com', domain: '工作职业' },
+  { host: 'remoteok.com', domain: '工作职业' },
+  { host: 'weworkremotely.com', domain: '工作职业' },
+  { host: 'remotive.com', domain: '工作职业' },
+  { host: 'wellfound.com', domain: '工作职业' },
+  { host: 'dajie.com', domain: '工作职业' },
+  { host: 'shixiseng.com', domain: '工作职业' },
+  { host: 'yingjiesheng.com', domain: '工作职业' },
+  { host: 'iguopin.com', domain: '工作职业' },
+  { host: 'ncss.cn', domain: '工作职业' },
+
+  // A few high-traffic general-purpose portals (sub-domains override via longer suffix)
+  { host: 'baidu.com', domain: '效率办公' },
+  { host: 'producthunt.com', domain: '开发技术' },
+  { host: 'tripadvisor.com', domain: '出行地图' },
+  { host: 'google.cn', domain: '效率办公' },
+  { host: 'google.com.hk', domain: '效率办公' },
+  { host: 'bing.com', domain: '效率办公' },
+  { host: 'cn.bing.com', domain: '效率办公' },
+  { host: 'so.com', domain: '效率办公' },
+  { host: 'sogou.com', domain: '效率办公' },
 ] as const;
 
 /**
@@ -495,6 +964,93 @@ export function matchSiteRule(host: string | null): { host: string; domain: stri
   return null;
 }
 
+/**
+ * Host-label heuristics for long-tail sites that are not in the curated site
+ * table. Matches whole labels (`news.sina.com.cn` → label `news`) so a token
+ * never fires inside an unrelated word: short tokens (≤4 chars, e.g. `ai`,
+ * `pay`) must equal a label; longer tokens may be contained in a label
+ * (`myrecipes` contains `recipe`).
+ */
+export const HOST_TOKEN_RULES: ReadonlyArray<{ domain: string; tokens: readonly string[] }> = [
+  {
+    domain: '开发技术',
+    tokens: ['dev', 'code', 'coder', 'git', 'npm', 'api', 'stack', 'program', 'hacker', 'geek', 'debug', 'compile'],
+  },
+  { domain: '人工智能', tokens: ['ai', 'gpt', 'llm', 'chatbot', 'openai', 'claude', 'agent', 'model'] },
+  {
+    domain: '设计创意',
+    tokens: ['design', 'figma', 'art', 'draw', 'paint', 'photo', 'image', 'icon', 'font', 'color', 'canvas', 'sketch', 'pixel'],
+  },
+  {
+    domain: '云服务与运维',
+    tokens: ['cloud', 'server', 'host', 'vps', 'vpn', 'proxy', 'dns', 'cdn', 'deploy', 'infra', 'ops', 'monitor', 'status'],
+  },
+  {
+    domain: '效率办公',
+    tokens: ['docs', 'doc', 'office', 'mail', 'note', 'notes', 'todo', 'task', 'calendar', 'drive', 'disk', 'pan', 'keep', 'sheet', 'slides', 'form', 'wiki', 'work', 'lark'],
+  },
+  {
+    domain: '学习成长',
+    tokens: ['learn', 'study', 'edu', 'course', 'school', 'college', 'university', 'exam', 'quiz', 'dict', 'translate', 'book', 'books', 'tutorial', 'academy'],
+  },
+  {
+    domain: '阅读资讯',
+    tokens: ['news', 'blog', 'read', 'reader', 'rss', 'feed', 'media', 'press', 'magazine', 'daily', 'zhihu', 'sspai', 'weibo', 'toutiao', 'post'],
+  },
+  {
+    domain: '影音娱乐',
+    tokens: ['video', 'movie', 'film', 'tv', 'music', 'audio', 'song', 'game', 'games', 'play', 'stream', 'live', 'cinema', 'show', 'anime', 'comic', 'fm'],
+  },
+  {
+    domain: '生活消费',
+    tokens: ['shop', 'store', 'mall', 'buy', 'deal', 'food', 'recipe', 'health', 'fit', 'fashion', 'beauty', 'baby', 'home', 'house', 'car', 'cook'],
+  },
+  {
+    domain: '出行地图',
+    tokens: ['map', 'maps', 'travel', 'tour', 'flight', 'hotel', 'train', 'rail', 'metro', 'bus', 'taxi', 'ride', 'didi'],
+  },
+  {
+    domain: '金融理财',
+    tokens: ['bank', 'pay', 'fin', 'finance', 'money', 'invest', 'stock', 'fund', 'trade', 'trading', 'crypto', 'coin', 'wallet', 'insure', 'insurance', 'loan'],
+  },
+  {
+    domain: '工作职业',
+    tokens: ['job', 'jobs', 'career', 'hire', 'recruit', 'talent', 'resume', 'hr', 'freelance', 'intern'],
+  },
+] as const;
+
+/** Educational TLDs are a strong country-neutral signal. */
+const EDU_TLD_PATTERN = /(^|\.)(edu|edu\.[a-z]{2}|ac\.[a-z]{2}|sch\.[a-z]{2})$/i;
+
+/** Returns the first domain whose host-label token matches, if any. */
+export function matchHostTokenRule(host: string | null): { domain: string; token: string } | null {
+  if (!host) return null;
+  const lowerHost = host.toLowerCase();
+  const eduHost = EDU_TLD_PATTERN.test(lowerHost);
+  const labels = lowerHost
+    .split('.')
+    .filter((l) => l.length > 0 && l !== 'www')
+    // .edu.cn / .ac.uk style suffixes are handled by matchTldRule; do not
+    // let their literal labels fire the generic host-token heuristic.
+    .filter((l) => !(eduHost && (l === 'edu' || l === 'ac' || l === 'sch')));
+  for (const rule of HOST_TOKEN_RULES) {
+    for (const token of rule.tokens) {
+      for (const label of labels) {
+        const hit = token.length <= 4 ? label === token : label.includes(token);
+        if (hit) return { domain: rule.domain, token };
+      }
+    }
+  }
+  return null;
+}
+
+/** TLD-level fallback (education domains → 学习成长). */
+export function matchTldRule(host: string | null): { domain: string; tld: string } | null {
+  if (!host) return null;
+  if (EDU_TLD_PATTERN.test(host)) return { domain: '学习成长', tld: 'edu' };
+  return null;
+}
+
 /** Extracts up to `limit` ranked topic tags from the bookmark's own text. */
 export function extractTopicTags(input: ClassifiableInput, limit = 3): string[] {
   const text = corpusOf(input);
@@ -555,6 +1111,21 @@ export function classifyBookmarkDeterministic(input: ClassifiableInput): Determi
     };
   }
 
+  // Host-label heuristic: long-tail sites whose domain itself names a field
+  // (news.*, map.*, pay.*, learn.*, …) — deterministic per host.
+  const hostToken = matchHostTokenRule(host);
+  if (hostToken) {
+    const domain = canonicalDomain(hostToken.domain) ?? hostToken.domain;
+    return {
+      domain,
+      confidence: 0.78,
+      reason: `域名线索「${hostToken.token}」→ ${domain}`,
+      source: 'host',
+      topicTags,
+      site,
+    };
+  }
+
   // Imported browser folders often carry a human category: reuse if canonical.
   for (const segment of stripFolderWrappers(input.folderPath ?? [])) {
     const domain = canonicalDomain(segment);
@@ -568,6 +1139,19 @@ export function classifyBookmarkDeterministic(input: ClassifiableInput): Determi
         site,
       };
     }
+  }
+
+  // Education TLD fallback (`.edu`, `.edu.cn`, `.ac.uk`, …).
+  const tldRule = matchTldRule(host);
+  if (tldRule) {
+    return {
+      domain: tldRule.domain,
+      confidence: 0.7,
+      reason: `教育域名后缀 .${tldRule.tld} → ${tldRule.domain}`,
+      source: 'tld',
+      topicTags,
+      site,
+    };
   }
 
   return {
@@ -666,6 +1250,13 @@ const JUNK_FOLDER_KEYS = new Set([
   'favorites bar',
   'imported',
   'misc',
+  // Catch-all buckets written back by earlier versions (or created by the
+  // browser) must never be accepted as a protected manual category: that would
+  // freeze a bookmark in 其他 forever and block auto-organisation.
+  '其他',
+  '其它',
+  'other',
+  'others',
 ]);
 
 /** True for generic browser-export folder names that carry no category signal. */
@@ -695,7 +1286,7 @@ export function normalizeBrowserCategoryPath(
   const top = canonicalDomain(stripped[0]) ??
     (allowedTopLevel?.has(stripped[0].toLowerCase()) ? stripped[0] : null);
   if (!top || top === UNCATEGORIZED_NAME) return null;
-  const rawLeaf = stripped.length >= 2 ? cleanFolderName(stripped[stripped.length - 1]) : null;
+  const rawLeaf = stripped.length >= 2 ? cleanFolderName(stripped[1]) : null;
   const leaf =
     rawLeaf && rawLeaf !== top && rawLeaf !== ADULT_DOMAIN && !isJunkFolderName(rawLeaf)
       ? rawLeaf

@@ -457,7 +457,10 @@ function GroupDetail({
     .map((child) => ({ ...child, items: filterItems(child.items, needle) }))
     .filter((child) => child.items.length > 0);
   const directItems = filterItems(group.directItems, needle);
-  const directSites = isUntagged ? bucketBySite(directItems) : [];
+  // Bookmarks placed directly at the domain root (flattened single-bookmark
+  // sites) are still grouped by their site label — never dumped into a
+  // catch-all 「其他」 heading, which read like a classification failure.
+  const directSites = bucketBySite(directItems);
   const hasResults =
     children.length > 0 || directItems.length > 0 || directSites.length > 0;
 
@@ -487,13 +490,9 @@ function GroupDetail({
               items={child.items}
             />
           ))}
-          {isUntagged
-            ? directSites.map((site) => (
-                <SubSection key={site.name} title={site.name} count={site.items.length} items={site.items} />
-              ))
-            : directItems.length > 0 && (
-                <SubSection title="其他" count={directItems.length} items={directItems} />
-              )}
+          {directSites.map((site) => (
+            <SubSection key={site.name} title={site.name} count={site.items.length} items={site.items} />
+          ))}
         </>
       )}
     </div>

@@ -383,10 +383,92 @@ describe('Auto-Organize v3 — end-to-end acceptance (≥100 messy bookmarks)', 
     expect(healed?.tag_id).not.toBe(tag!.id);
   });
 
+  it('heals browser_folder placements parked in 其他 without force, while protecting real manual folders', async () => {
+    // Two bookmarks: bm1 has a deterministic site rule (GitHub), bm2 is plain unknown.
+    db.exec(
+      `INSERT INTO bookmarks (id, user_id, url, url_key, title, is_private, created_at, updated_at)
+       VALUES ('bm1', ?, 'https://github.com/facebook/react', ?, 'facebook/react', 0, '2026-12-30T08:00:00Z', '2026-12-30T08:00:00Z')`,
+      USER,
+      urlKey('https://github.com/facebook/react'),
+    );
+    db.exec(
+      `INSERT INTO bookmarks (id, user_id, url, url_key, title, is_private, created_at, updated_at)
+       VALUES ('bm2', ?, 'https://a4x9.example/page', ?, 'x9q', 0, '2026-12-30T08:00:01Z', '2026-12-30T08:00:01Z')`,
+      USER,
+      urlKey('https://a4x9.example/page'),
+    );
+    // Old AI/writeback leftovers: bm1 frozen in 其他, bm2 frozen in a real manual folder.
+    db.exec(
+      `INSERT INTO tags (id, user_id, name, parent_id, created_at) VALUES ('t_other', ?, '其他', NULL, '2026-12-30T08:00:00Z')`,
+      USER,
+    );
+    db.exec(
+      `INSERT INTO tags (id, user_id, name, parent_id, created_at) VALUES ('t_manual', ?, '我的收藏', NULL, '2026-12-30T08:00:00Z')`,
+      USER,
+    );
+    db.exec(
+      `INSERT INTO bookmark_primary_category (bookmark_id, tag_id, source, status, decided_at, updated_at)
+       VALUES ('bm1', 't_other', 'browser_folder', 'accepted', '2026-12-30T09:00:00Z', '2026-12-30T09:00:00Z')`,
+    );
+    db.exec(
+      `INSERT INTO bookmark_primary_category (bookmark_id, tag_id, source, status, decided_at, updated_at)
+       VALUES ('bm2', 't_manual', 'browser_folder', 'accepted', '2026-12-30T09:00:00Z', '2026-12-30T09:00:00Z')`,
+    );
+
+    const report = await organizeBookmarks(env, USER);
+
+    // bm1 was healed out of 其他 even though it was browser_folder-sourced.
+    const bm1 = await db
+      .prepare(
+        `SELECT p.name AS root, bpc.source AS source
+           FROM bookmark_primary_category bpc
+           JOIN tags t ON t.id = bpc.tag_id
+           LEFT JOIN tags p ON p.id = t.parent_id
+          WHERE bpc.bookmark_id = 'bm1'`,
+      )
+      .first<{ root: string | null; source: string }>();
+    expect(bm1?.source).toBe('auto');
+    expect(bm1?.root ?? '').not.toBe('其他');
+
+    // bm2 stayed protected in its manual folder.
+    expect(report.skippedProtected).toBe(1);
+    const bm2 = await db
+      .prepare(`SELECT tag_id, source FROM bookmark_primary_category WHERE bookmark_id = 'bm2'`)
+      .first<{ tag_id: string; source: string }>();
+    expect(bm2?.tag_id).toBe('t_manual');
+    expect(bm2?.source).toBe('browser_folder');
+
+    // Auto never downgrades a good existing category to 其他: give bm2 a real
+    // domain placement, then re-run where rules have no signal for it.
+    const techRoot = await db
+      .prepare(`SELECT id FROM tags WHERE user_id = ? AND name = '开发技术' AND parent_id IS NULL LIMIT 1`)
+      .bind(USER)
+      .first<{ id: string }>();
+    if (techRoot) {
+      db.exec(`UPDATE bookmark_primary_category SET tag_id = ?, source = 'ai' WHERE bookmark_id = 'bm2'`, techRoot.id);
+    } else {
+      db.exec(
+        `INSERT INTO tags (id, user_id, name, parent_id, created_at) VALUES ('t_tech', ?, '开发技术', NULL, '2026-12-30T08:00:00Z')`,
+        USER,
+      );
+      db.exec(`UPDATE bookmark_primary_category SET tag_id = 't_tech', source = 'ai' WHERE bookmark_id = 'bm2'`);
+    }
+    const techTargetId = techRoot?.id ?? 't_tech';
+    const second = await organizeBookmarks(env, USER);
+    expect(second.keptExisting).toBeGreaterThanOrEqual(1);
+    const kept = await db
+      .prepare(`SELECT tag_id FROM bookmark_primary_category WHERE bookmark_id = 'bm2'`)
+      .first<{ tag_id: string }>();
+    expect(kept?.tag_id).toBe(techTargetId);
+  });
+
   it('normalizeBrowserCategoryPath rejects junk browser folders before they can poison the tree', async () => {
     const { normalizeBrowserCategoryPath } = await import('../shared/classificationRules');
     expect(normalizeBrowserCategoryPath(['Bookmarks bar', '临时', '未命名'])).toBeNull();
     expect(normalizeBrowserCategoryPath(['未分类'])).toBeNull();
+    // 其他 / 其他书签 are catch-all buckets, never protected categories.
+    expect(normalizeBrowserCategoryPath(['其他'])).toBeNull();
+    expect(normalizeBrowserCategoryPath(['其他书签'])).toBeNull();
     expect(normalizeBrowserCategoryPath(['收藏夹栏', '✨ AI 整理 2026-12-30', '开发技术', 'React'])).toEqual([
       '开发技术',
       'React',
