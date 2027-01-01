@@ -16,6 +16,10 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/refresh',
   '/api/auth/logout',
   '/api/health',
+  // FE-1: external cron entry point. It authenticates itself with the shared
+  // x-scheduler-key header (handler refuses with 503 when SCHEDULER_SECRET is
+  // unset, 401 when the key is wrong), so it cannot rely on a user session.
+  '/api/jobs/tick',
 ]);
 
 /** Anonymous read surface for published share pages. */

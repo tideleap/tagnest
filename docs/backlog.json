@@ -2746,6 +2746,16 @@
           "type": "grep",
           "path": "tests/scheduler.test.ts",
           "pattern": "rejects a wrong or missing key"
+        },
+        {
+          "type": "grep",
+          "path": "functions/api/_middleware.ts",
+          "pattern": "/api/jobs/tick"
+        },
+        {
+          "type": "grep",
+          "path": "tests/middleware-scheduler.test.ts",
+          "pattern": "lets POST /api/jobs/tick reach its handler"
         }
       ],
       "note": "迁移 0030 新建 scheduled_jobs（user_id+kind 唯一，记录 last_run_at/last_status/detail/next_run_at）；functions/_lib/scheduler.ts 统一四类任务：feeds（每小时到期刷新，复用 feed-due.ts）、backup（按 daily/weekly 窗口，复用 backup-run.ts）、snapshots（7 天以上未更新快照，每用户每轮 1 条）、link_health（每 6 小时到期探测，复用 probeBookmarks 并把结果写入 health_* 列）；functions/api/jobs/tick.ts 仅接受 x-scheduler-key（timingSafeEqual），未配置 SCHEDULER_SECRET 返回 503，错误返回 401；每次执行写台账并返回 { ranAt, ran, counts }；/api/scheduled 返回本人各任务最近状态；/api/health 暴露 scheduler: configured|unconfigured。因 Pages Functions 无 cron，外部定时器（Cron Trigger / 任何能发 POST 的调度器）调用 /api/jobs/tick 即可驱动，未配置时功能静默停用。"

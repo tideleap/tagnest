@@ -17,4 +17,4 @@ export const APP_VERSION = '1.2.0';
  * distinguishable: because it is committed ON TOP of the change under test,
  * a live marker proves that change (and everything before it) is live.
  */
-export const BUILD_VERSION = '2027-01-01-p0-batch';
+export const BUILD_VERSION = '2027-01-01-p0-batch-2';
