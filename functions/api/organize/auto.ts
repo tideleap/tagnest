@@ -1,7 +1,32 @@
 import type { Env, RequestData } from '../../_lib/env';
 import { requireUserId } from '../../_lib/auth';
-import { badRequest, json, readJson } from '../../_lib/http';
+import { badRequest, json } from '../../_lib/http';
 import { organizeBookmarks, type AutoOrganizeReport } from '../../_lib/auto-organize';
+
+interface AutoOrganizeBody {
+  ids?: unknown;
+  force?: unknown;
+  dedupe?: unknown;
+}
+
+/**
+ * Parses an optional JSON object body. An empty body (the common case for the
+ * one-click button) is treated as `{}` so callers never have to send a payload.
+ */
+async function readOptionalJson(request: Request): Promise<AutoOrganizeBody> {
+  const raw = (await request.text()).trim();
+  if (raw.length === 0) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw badRequest('请求体不是合法的 JSON');
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw badRequest('请求体必须是 JSON 对象');
+  }
+  return parsed as AutoOrganizeBody;
+}
 
 /**
  * POST /api/organize/auto — one-click deterministic auto-organize.
@@ -16,11 +41,7 @@ import { organizeBookmarks, type AutoOrganizeReport } from '../../_lib/auto-orga
  */
 export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx) => {
   const userId = requireUserId(ctx);
-  const body = await readJson<{
-    ids?: unknown;
-    force?: unknown;
-    dedupe?: unknown;
-  }>(ctx.request);
+  const body = await readOptionalJson(ctx.request);
 
   if (body.ids !== undefined && !Array.isArray(body.ids)) {
     throw badRequest('ids 必须是数组');
