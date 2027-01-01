@@ -28,6 +28,22 @@ import { keys } from '@/hooks/queries/keys';
  * Reads
  * ------------------------------------------------------------------ */
 
+/**
+ * FE-2 bridge: pulls one batch of never-attempted page contents into the
+ * library. The wizard calls this repeatedly until `remaining` hits 0.
+ * No toast on success — the caller renders its own progress.
+ */
+export function useBackfillContent() {
+  return useMutation({
+    mutationFn: (limit?: number) =>
+      api.post<{ processed: number; stored: number; failed: number; remaining: number }>(
+        '/bookmarks/content/backfill',
+        limit ? { limit } : {},
+      ),
+    onError: (e: Error) => toast.error('正文抓取失败', e.message),
+  });
+}
+
 export function useAiOverview() {
   return useQuery({
     queryKey: keys.aiOverview,
@@ -149,6 +165,12 @@ export interface DecideInput {
   bookmarkId?: string;
   /** New spelling when a single suggestion is edited before accept. */
   renameTo?: string;
+  /**
+   * One-click category correction: accept a single 'category' suggestion under
+   * a user-chosen path ("开发技术 > 前端开发") instead of the proposed one.
+   * Recorded server-side as a 'modified' feedback event.
+   */
+  overridePath?: string;
   /**
    * CategorySync (migration 0024): which queue the decision lands in.
    * 'tag' (default) writes `bookmark_tags`; 'category' writes the single

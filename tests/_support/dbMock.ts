@@ -578,7 +578,11 @@ export class MockDb {
       if (Number.isFinite(limit) && limit > 0) rows = rows.slice(0, limit);
       return rows.map((b) => ({ id: b.id }));
     }
-    if (u.startsWith('SELECT ID, URL, TITLE, DESCRIPTION FROM BOOKMARKS B WHERE B.USER_ID = ?')) {
+    if (
+      u.startsWith(
+        'SELECT ID, URL, TITLE, DESCRIPTION, CONTENT_TEXT FROM BOOKMARKS B WHERE B.USER_ID = ?',
+      )
+    ) {
       const userId = params[0] as string;
       const ids = (params.slice(1) as string[]).map(String);
       return this.bookmarks
@@ -595,6 +599,7 @@ export class MockDb {
           url: b.url,
           title: b.title ?? '',
           description: b.description ?? null,
+          content_text: (b as { content_text?: string | null }).content_text ?? null,
         }));
     }
 

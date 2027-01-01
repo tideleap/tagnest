@@ -13,6 +13,7 @@ import {
   Sparkles,
   Timer,
   User,
+  Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cx } from '@/lib/cx';
@@ -29,6 +30,7 @@ import { StorageSection } from './settings/StorageSection';
 import { JobsSection } from './settings/JobsSection';
 import { ShortcutsSection } from './settings/ShortcutsSection';
 import { AboutSection } from './settings/AboutSection';
+import { RulesSection } from './settings/RulesSection';
 import { BackupSection } from './settings/BackupSection';
 import { BillingSection } from './settings/BillingSection';
 
@@ -61,6 +63,7 @@ const SECTION_GROUPS: { id: string; label: string; items: SettingsSection[] }[] 
     items: [
       { id: 'appearance', label: '外观', icon: Palette },
       { id: 'ai', label: 'AI 助手', icon: Sparkles },
+      { id: 'rules', label: '自动规则', icon: Workflow },
       { id: 'shortcuts', label: '快捷键', icon: Keyboard },
     ],
   },
@@ -148,6 +151,7 @@ export function SettingsPage() {
         {active === 'shares' && <SharesSection />}
         {active === 'appearance' && <AppearanceSection />}
         {active === 'ai' && <AiSection />}
+        {active === 'rules' && <RulesSection />}
         {active === 'billing' && <BillingSection />}
         {active === 'jobs' && <JobsSection />}
         {active === 'snapshots' && <SnapshotsSection />}

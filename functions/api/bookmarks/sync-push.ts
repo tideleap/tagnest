@@ -3,6 +3,7 @@ import { requireUserId } from '../../_lib/auth';
 import { badRequest, json, readJson } from '../../_lib/http';
 import { newId, nowIso } from '../../_lib/ids';
 import { ensureTags, setBookmarkTags } from '../../_lib/db';
+import { applyRulesForBookmarks } from '../../_lib/rules';
 import { canonicalUrl, hostOf, titleFallback, urlKey } from '../../_lib/urlkey';
 import { ensureCategoryPath } from '../../_lib/ai/store';
 import { recordFeedback } from '../../_lib/ai/feedback';
@@ -233,6 +234,16 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
       if (tagNames.length > 0) {
         const { ids } = await ensureTags(ctx.env, userId, tagNames);
         await setBookmarkTags(ctx.env, bookmarkId, ids);
+      }
+
+      // FE-8: rules only fire on brand-new rows — re-running them on updates
+      // would re-add tags the user just removed in the browser.
+      if (!existing) {
+        try {
+          await applyRulesForBookmarks(ctx.env, userId, [bookmarkId], 'sync');
+        } catch {
+          /* rules must never fail the sync */
+        }
       }
 
       // --- primary category placement (C4-3) ----------------------------

@@ -6,6 +6,7 @@ import { colorForName, D1_IN_CHUNK, D1_MAX_PARAMS, ensureTags, PRIVATE_BOOKMARK_
 import { hostOf } from '../urlkey';
 import { newId, nowIso } from '../ids';
 import { recordFeedback, type FeedbackRecord } from './feedback';
+import { EXCERPT_CHARS } from './enrich';
 import type { CategorizeResult, RenameResult, SuggestionResult } from './engine';
 
 /**
@@ -146,7 +147,7 @@ export async function loadBookmarkInputs(
   if (ids.length === 0) return [];
   const placeholders = ids.map(() => '?').join(',');
     const rows = await env.DB.prepare(
-      `SELECT id, url, title, description FROM bookmarks b
+      `SELECT id, url, title, description, content_text FROM bookmarks b
       WHERE b.user_id = ? AND b.deleted_at IS NULL AND ${PRIVATE_BOOKMARK_CLAUSE} AND b.id IN (${placeholders})`,
     )
     .bind(userId, ...ids)
@@ -160,6 +161,13 @@ export async function loadBookmarkInputs(
         url: String(row.url),
         title: String(row.title ?? ''),
         description: (row.description as string | null) ?? null,
+        // FE-2 bridge: a persisted readable text acts as the page excerpt so
+        // both engine tracks classify on real content instead of fetching
+        // (方案A dropped live fetching for wall-clock reasons). Capped to the
+        // same budget the live excerpt uses; treat as optional enrichment.
+        ...(typeof row.content_text === 'string' && row.content_text.trim().length > 0
+          ? { pageExcerpt: row.content_text.replace(/\s+/g, ' ').trim().slice(0, EXCERPT_CHARS) }
+          : {}),
       },
     ]),
   );
@@ -1355,8 +1363,22 @@ export async function decideCategorySuggestions(
   userId: string,
   ids: string[],
   action: 'accept' | 'reject',
+  opts?: { overridePath?: string | null },
 ): Promise<CategoryApplyOutcome> {
   if (ids.length === 0) return { accepted: 0, rejected: 0, tagsCreated: 0 };
+
+  // FE-fix: one-click correction. A single category suggestion can be accepted
+  // under a user-chosen path instead of the proposed one; the decision is
+  // recorded as a 'modified' feedback event so future runs learn the move.
+  const overrideSegments =
+    opts?.overridePath
+      ? opts.overridePath
+          .split('>')
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .slice(0, 3)
+      : null;
+  const overrideApplied = overrideSegments !== null && overrideSegments.length > 0 && ids.length === 1;
 
   const rows = await queryInChunks<Record<string, unknown>, Record<string, unknown>>(
     env.DB,
@@ -1382,8 +1404,8 @@ export async function decideCategorySuggestions(
     const context = `${String(r.bookmark_title ?? '')} · ${domain ?? ''}`.trim();
     return {
       bookmarkId: String(r.bookmark_id),
-      tagName: String(r.tag_name),
-      action: action === 'reject' ? 'rejected' : 'accepted',
+      tagName: overrideApplied ? overrideSegments!.join(' > ') : String(r.tag_name),
+      action: action === 'reject' ? 'rejected' : overrideApplied ? 'modified' : 'accepted',
       source: (r.source as string | null) ?? null,
       confidence: Number(r.confidence ?? 0),
       domain,
@@ -1403,10 +1425,12 @@ export async function decideCategorySuggestions(
   const placedBookmarkIds: string[] = [];
 
   for (const row of rows) {
-    const path = String(row.tag_name)
-      .split('>')
-      .map((p) => p.trim())
-      .filter(Boolean);
+    const path = overrideApplied
+      ? overrideSegments!
+      : String(row.tag_name)
+          .split('>')
+          .map((p) => p.trim())
+          .filter(Boolean);
     if (path.length === 0) continue;
 
     const { leafTagId, created } = await ensureCategoryPath(env, userId, path);
@@ -1447,6 +1471,17 @@ export async function decideCategorySuggestions(
   await bumpBookmarksUpdatedAt(env, userId, placedBookmarkIds, ts);
 
   await markDecided(env, userId, foundIds, 'accepted', ts);
+
+  // Keep the record honest: the suggestion row should carry the path the user
+  // actually chose, not the one the model proposed.
+  if (overrideApplied) {
+    await env.DB.prepare(
+      `UPDATE tag_suggestions SET tag_name = ? WHERE id = ? AND user_id = ? AND kind = 'category'`,
+    )
+      .bind(overrideSegments!.join(' > '), foundIds[0], userId)
+      .run();
+  }
+
   await recordFeedback(env, userId, feedback);
   return { accepted: foundIds.length, rejected: 0, tagsCreated };
 }

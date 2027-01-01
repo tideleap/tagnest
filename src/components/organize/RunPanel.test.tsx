@@ -6,6 +6,7 @@ import { RunPanel } from './RunPanel';
 
 vi.mock('@/hooks/queries/organize', () => ({
   useAiEstimate: () => ({ data: undefined }),
+  useBackfillContent: () => ({ mutateAsync: vi.fn(async () => ({ processed: 0, stored: 0, failed: 0, remaining: 0 })) }),
 }));
 
 function overview(overrides: Partial<AiOverview> = {}): AiOverview {

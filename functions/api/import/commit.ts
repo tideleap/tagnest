@@ -4,6 +4,7 @@ import { badRequest, conflict, notFound, readJson } from '../../_lib/http';
 import { createLogger } from '../../_lib/logger';
 import { newId, nowIso } from '../../_lib/ids';
 import { ensureTags, queryInChunks } from '../../_lib/db';
+import { applyRulesForBookmarks } from '../../_lib/rules';
 import type { ParsedItem } from '../../_lib/import-parsers';
 import { planImportRow } from '../../_lib/import-plan';
 import { faviconFor, titleFallback, urlKey } from '../../_lib/urlkey';
@@ -137,7 +138,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
         // Grouped per row, not one flat list: when a batch is rejected the
         // writer replays it row by row, and that only works if it knows which
         // statements belong together.
-        const rows: { statements: D1PreparedStatement[]; isNew: boolean }[] = [];
+        const rows: { statements: D1PreparedStatement[]; isNew: boolean; bookmarkId: string }[] = [];
 
         for (const item of chunk) {
           const key = urlKey(item.url);
@@ -163,6 +164,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
             rows.push({
               statements: plan.tagIds.map((t) => tagLink(plan.bookmarkId, t)),
               isNew: false,
+              bookmarkId: plan.bookmarkId,
             });
             skipped += 1;
             continue;
@@ -197,6 +199,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
               ...plan.tagIds.map((t) => tagLink(plan.bookmarkId, t)),
             ],
             isNew: true,
+            bookmarkId: plan.bookmarkId,
           });
         }
 
@@ -232,6 +235,20 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
                 if (!row.isNew) skipped = Math.max(0, skipped - 1);
               }
             }
+          }
+        }
+
+        // FE-8: deterministic rules run over the freshly stored rows (before
+        // any AI pass). Best-effort: rule failures must not fail the import.
+        const ruleIds = rows.filter((r) => r.isNew).map((r) => r.bookmarkId);
+        if (ruleIds.length > 0) {
+          try {
+            await applyRulesForBookmarks(ctx.env, userId, ruleIds, 'import');
+          } catch (ruleError) {
+            log.error('import.rules_failed', {
+              userId,
+              error: ruleError instanceof Error ? ruleError.message : String(ruleError),
+            });
           }
         }
 

@@ -32,13 +32,14 @@ function renderAt(entry = '/settings/account') {
 }
 
 describe('SettingsPage — grouped navigation (IA redesign)', () => {
-  it('groups the 13 panes under four scannable headings', () => {
+  it('groups the 14 panes under four scannable headings', () => {
     renderAt();
     const nav = screen.getByRole('navigation', { name: '设置分区' });
     for (const heading of ['账户与安全', '体验与 AI', '数据与存储', '其他']) {
       expect(nav).toHaveTextContent(heading);
     }
-    expect(nav.querySelectorAll('a')).toHaveLength(13);
+    // 13 original panes + 自动规则 (FE-8 rules engine).
+    expect(nav.querySelectorAll('a')).toHaveLength(14);
   });
 
   it('renders the requested pane and marks its link as current', () => {
@@ -56,7 +57,7 @@ describe('SettingsPage — grouped navigation (IA redesign)', () => {
     expect(screen.getByText('KEYS_PANE')).toBeInTheDocument();
   });
 
-  it('offers a single picker on phones instead of a 13-item scroller', async () => {
+  it('offers a single picker on phones instead of a 14-item scroller', async () => {
     const user = userEvent.setup();
     renderAt();
     const picker = screen.getByRole('combobox', { name: '设置分区' });

@@ -5,6 +5,7 @@ import { badRequest, conflict } from './http';
 import { base64UrlDecode, base64UrlEncode, newId, nowIso } from './ids';
 import { canonicalUrl, urlKey } from './urlkey';
 import { bookmarkToSimilarFields, scoreBookmarkSimilarity } from './similarity';
+import { normalizeKey } from './ai/taxonomy';
 
 /* ------------------------------------------------------------------ *
  * Row mappers
@@ -275,10 +276,36 @@ export async function attachTags(
  * ------------------------------------------------------------------ */
 
 /**
+ * Parses the `tags.aliases` JSON column (array of alias spellings, written by
+ * the taxonomy alias flow). Tolerates corrupt rows — an unparseable value
+ * simply contributes no aliases.
+ */
+export function parseTagAliases(raw: unknown): string[] {
+  if (typeof raw !== 'string' || raw.length === 0) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter((a): a is string => typeof a === 'string')
+      .map((a) => a.trim())
+      .filter((a) => a.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Maps tag names to IDs, creating any that do not exist.
  *
  * Matching is case-insensitive so "Rust" typed twice with different casing
  * resolves to one tag; the first spelling wins.
+ *
+ * P1 (FE-14) alias-aware resolution: before minting a new tag, an unmatched
+ * name is also checked against every tag's `aliases` (plus its own name) using
+ * the taxonomy `normalizeKey` (case, full-width forms, separators, plurals).
+ * This is the single choke point for every write path — manual create, import
+ * commit, sync-push and feed discovery all resolve spellings like "frontend"
+ * onto the user's existing "前端" tag instead of growing a duplicate.
  */
 export async function ensureTags(
   env: Env,
@@ -307,6 +334,34 @@ export async function ensureTags(
   const byLower = new Map(
     existing.map((r) => [(r.name as string).toLowerCase(), r.id as string]),
   );
+
+  // Alias pass (best-effort): fold unresolved names onto existing tags whose
+  // name/alias shares a normalized key. A failure here must never block tag
+  // creation, so it degrades to the pre-alias behaviour.
+  const unresolved = cleaned.filter((n) => !byLower.has(n.toLowerCase()));
+  if (unresolved.length > 0) {
+    try {
+      const aliasRows = await env.DB.prepare(
+        `SELECT id, name, aliases FROM tags WHERE user_id = ? AND aliases IS NOT NULL`,
+      )
+        .bind(userId)
+        .all<{ id: string; name: string; aliases: string }>();
+      const aliasMap = new Map<string, string>();
+      for (const row of aliasRows.results) {
+        const keys = [row.name, ...parseTagAliases(row.aliases)];
+        for (const key of keys) {
+          const norm = normalizeKey(key);
+          if (norm && !aliasMap.has(norm)) aliasMap.set(norm, row.id);
+        }
+      }
+      for (const name of unresolved) {
+        const hit = aliasMap.get(normalizeKey(name));
+        if (hit) byLower.set(name.toLowerCase(), hit);
+      }
+    } catch (e) {
+      console.warn('[tagnest] ensureTags alias resolution skipped', e);
+    }
+  }
 
   const ids: string[] = [];
   const createdIds: string[] = [];

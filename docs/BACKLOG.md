@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 123 条（其中 2 条为跨文档别名），独立需求 121 项：✅ done 115 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
+> 登记 127 条（其中 2 条为跨文档别名），独立需求 125 项：✅ done 119 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -247,6 +247,10 @@ npm run backlog:write   # 重新生成下方状态表
 | `FE-3` | 失效链接巡检闭环：探测结果落库、健康报告列出失效/存疑链接、组织页内处置（移入回收站） | P0 | ✅ done | 7/7 | probe 端点把每条结果写回 bookmarks.health_status/health_http/health_checked_at（受隐私过滤约束），失败仅告警不影响响应；buildHealthReport 返回 deadLinks / suspectLinks（上限 100）与 checkedCount；HealthPanel 新增「已记录的问题链接」区块，列出失效链接并允许逐条移入回收站，存疑链接仅提示不自动处理；探测候选由 scheduler 的 link_health 任务按 health_checked_at 最早优先选取(每用户 8 条)，未检查过的优先，形成持续巡检闭环。 |
 | `FE-4` | 迁移导入适配：Pocket / Raindrop / Omnivore 画像识别、字段映射预览与 description/note/is_archived 落库 | P0 | ✅ done | 6/6 | 解析器识别 Pocket CSV/HTML、Raindrop CSV、Omnivore JSON 与 TagNest/通用 JSON/CSV/HTML，映射 description/excerpt/summary、note/notes、status/archived/is_archived（Pocket archived、Omnivore archive/unread 等）；preview 额外返回 detected、mapping、newCount（扣除重复后的实际新增数）；commit 写入 description(≤2000)、note(≤20000) 与 is_archived；ImportPage 展示 4 列统计（共解析/将新增/重复/无效）、识别画像与可折叠字段映射表。 |
 | `FE-5` | Markdown / Obsidian 导出包：frontmatter + 正文可选、zip 打包、index 索引与设置页/导入页入口 | P0 | ✅ done | 6/6 | functions/_lib/zip.ts 实现零依赖 STORE 方式 zip（UTF-8 文件名、标准 CRC32、DOS 时间、中央目录 + EOCD）；export 新增 format=md：每条书签生成带 YAML frontmatter（title/url/created/updated/tags/collections/favorite/archived/snapshot）的 .md，文件名由 markdownSlug 生成（保留中日韩字符、去非法字符、附加 id 前 8 位防冲突），includeContent 默认对 md 开启以附带正文；集合写入 index.md；输出 application/zip；StorageSection 增加格式选项与「包含已抓取的正文」开关，ImportPage 导出区新增入口；单次最多 10000 条。 |
+| `FE-8` | 自动规则引擎：条件/动作模型 + 四条触发路径 + CRUD/dry-run/apply/undo 端点 + 设置页规则面板 | P1 | ✅ done | 5/5 | migrations/0032_rules.sql 建 rules + rule_runs；functions/_lib/rules.ts 引擎（5 类条件 domain/url_prefix/title_contains/has_tag/source，动作加标签/集合/归档/收藏，cap 50 条、优先级 1-1000、dry-run 扫描 ≤200、全库应用 ≤2000、undo ≤1000 行）；POST 创建/列表、PATCH/DELETE、[action] 端点 dry-run/apply/undo；四条触发路径接线（manual 创建、import commit、sync-push 仅新行、feed 批写后 best-effort）；shared/types.ts 类型 + rules.ts hooks + SettingsPage「自动规则」面板（列表/开关/试运行/应用/撤销/编辑/删除 + 新建表单）；tests/rules.test.ts 17 用例。 |
+| `FE-12` | 全库重分类正文桥接：content_text 作 pageExcerpt 输入 + 分类轨道「抓取缺失正文」向导 | P1 | ✅ done | 4/4 | loadBookmarkInputs SELECT 加 content_text，非空白时折叠为 pageExcerpt（EXCERPT_CHARS=500 截断）——方案A 弃实时抓正文后这是分类两轨唯一的内容输入来源；RunPanel 分类轨道新增「正文增强」区块，BACKFILL_BATCH=20/BACKFILL_MAX_ROUNDS=50 循环调用 /bookmarks/content/backfill 直至 remaining=0；useBackfillContent hook；tests/bookmark-inputs-content.test.ts 3 用例（折叠/缺失/截断）。target=all + kind=categorize 的全库 job 复用既有调度。 |
+| `FE-13` | 分类可解释性与一键纠正：改判路径写 'modified' 反馈 + 建议行同步 + 只看待定过滤 | P1 | ✅ done | 5/5 | decideCategorySuggestions 加 opts.overridePath：split '>'/trim/≤3 段，单条 id 生效，placement 用新路径、feedback 记 'modified'、tag_suggestions.tag_name 同步为用户实际选择（"keep the record honest"）；apply 端点校验多 id + overridePath 返回 400；SuggestionReview 分类行新增改判控件（Pencil 打开行内路径输入，Enter/确认触发 accept+overridePath），三个分组视图全接线；工具栏「只看待定」开关（confidence < SAFE_THRESHOLD=0.8，即安全应用覆盖不到的行）；category-store 3 用例 + category-api 2 用例。 |
+| `FE-14` | 标签治理：scheduled tag_governance 周巡检（合并/清理摘要）+ ensureTags 导入期别名归一 | P1 | ✅ done | 4/4 | ensureTags（manual/import/sync-push/feed 唯一写入口）对未命中名称增加别名遍历：SELECT tags WHERE aliases IS NOT NULL，normalizeKey（大小写/全角/分隔符/复数）匹配 name+aliases，命中折叠到既有标签，失败 best-effort 降级为纯名称匹配；scheduler 新增 tag_governance kind（7 天周期）：按用户扫描 tags 用量，归一化键冲突聚合为合并候选、0 关联标签为清理候选，摘要（merges/unused 各截 20）写 scheduled_jobs.detail 台账；tests/tag-alias-resolution.test.ts 8 用例（parseTagAliases 6 + ensureTags 别名 4 + 巡检 2）。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

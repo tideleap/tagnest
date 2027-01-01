@@ -46,6 +46,12 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
     kind?: unknown;
     /** When a single suggestion is renamed before accept (Phase 4 edit). */
     renameTo?: unknown;
+    /**
+     * One-click category correction (FE-fix): accept a single 'category'
+     * suggestion under a user-chosen path ("开发技术 > 前端开发") instead of
+     * the proposed one. Recorded as a 'modified' feedback event.
+     */
+    overridePath?: unknown;
   }>(ctx.request);
 
   const action = String(body.action ?? '');
@@ -107,7 +113,13 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   }
 
   if (kind === 'category') {
-    const outcome = await decideCategorySuggestions(ctx.env, userId, ids, action);
+    // One-click correction: exactly one id may carry an override path.
+    let overridePath: string | null = null;
+    if (typeof body.overridePath === 'string' && body.overridePath.trim()) {
+      if (ids.length !== 1) throw badRequest('改判分类一次只能处理一条建议');
+      overridePath = body.overridePath.trim().slice(0, 200);
+    }
+    const outcome = await decideCategorySuggestions(ctx.env, userId, ids, action, { overridePath });
     const pending = await countPending(ctx.env, userId);
     return json({ ...outcome, pending, truncated, totalMatched });
   }

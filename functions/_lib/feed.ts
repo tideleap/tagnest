@@ -22,6 +22,7 @@ import { newId, nowIso } from './ids';
 import { ensureTags } from './db';
 import { faviconFor, titleFallback, urlKey, canonicalUrl } from './urlkey';
 import { isBlockedHost } from './ssrf';
+import { applyRulesForBookmarks } from './rules';
 
 /** A single entry inside a parsed feed. */
 export interface FeedItem {
@@ -335,6 +336,7 @@ export async function refreshFeed(
   let added = 0;
   let skipped = 0;
   let failed = 0;
+  const newIds: string[] = [];
   const statements: D1PreparedStatement[] = [];
 
   for (const item of parsed.items) {
@@ -351,6 +353,7 @@ export async function refreshFeed(
     existing.add(key);
 
     const id = newId();
+    newIds.push(id);
     const storedUrl = canonicalUrl(item.url) ?? item.url;
     statements.push(
       env.DB.prepare(
@@ -384,6 +387,16 @@ export async function refreshFeed(
     // Run in batches so an import-sized feed never exceeds D1's 100-statement cap.
     for (let i = 0; i < statements.length; i += 90) {
       await env.DB.batch(statements.slice(i, i + 90));
+    }
+  }
+
+  // FE-8: deterministic rules run over the freshly stored feed items.
+  // Best-effort: a rule failure must never mark a healthy fetch as failed.
+  if (newIds.length > 0) {
+    try {
+      await applyRulesForBookmarks(env, userId, newIds, 'feed');
+    } catch {
+      /* rules are advisory on the feed path */
     }
   }
 

@@ -195,9 +195,24 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
   // semantics that have no meaning for titles.
   const [grouping, setGrouping] = useState<'bookmark' | 'topic' | 'hierarchy'>('bookmark');
   const [confirmAll, setConfirmAll] = useState(false);
+  // "待定" filter: everything below the safe-apply bar — the rows a bulk
+  // accept would NOT cover, i.e. exactly the ones worth a human look.
+  const [onlyPending, setOnlyPending] = useState(false);
 
   const visible = useMemo(
-    () => suggestions.filter((s) => !dismissed.has(s.bookmarkId)),
+    () =>
+      suggestions.filter(
+        (s) => !dismissed.has(s.bookmarkId) && (!onlyPending || s.confidence < SAFE_THRESHOLD),
+      ),
+    [suggestions, dismissed, onlyPending],
+  );
+
+  // Counted on the un-dismissed queue (not `visible`) so the label keeps
+  // showing how many pending rows exist while the filter is active.
+  const pendingCount = useMemo(
+    () =>
+      suggestions.filter((s) => !dismissed.has(s.bookmarkId) && s.confidence < SAFE_THRESHOLD)
+        .length,
     [suggestions, dismissed],
   );
 
@@ -229,6 +244,14 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
   const renameOne = (item: AiSuggestion, name: string) => {
     hide(item.bookmarkId);
     decide.mutate({ action: 'accept', ids: [item.id], renameTo: name, kind });
+  };
+  // Category rows accept an explicit replacement path instead of a free
+  // rename: the server treats it as an accept with `overridePath`, writes the
+  // corrected placement, and records the human change as `modified` feedback
+  // so future runs learn from it.
+  const overrideOne = (item: AiSuggestion, path: string) => {
+    hide(item.bookmarkId);
+    decide.mutate({ action: 'accept', ids: [item.id], kind, overridePath: path });
   };
 
   const applyByIds = (ids: string[]) => {
@@ -331,6 +354,17 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           {!isRename && (
             <Button
               size="sm"
+              variant={onlyPending ? 'secondary' : 'ghost'}
+              aria-pressed={onlyPending}
+              disabled={pendingCount === 0 && !onlyPending}
+              onClick={() => setOnlyPending((v) => !v)}
+            >
+              只看待定（{pendingCount}）
+            </Button>
+          )}
+          {!isRename && (
+            <Button
+              size="sm"
               variant="ghost"
               disabled={decide.isPending || safeIds.length === 0}
               onClick={() => applyByIds(safeIds)}
@@ -364,6 +398,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           acceptOne={acceptOne}
           rejectOne={rejectOne}
           renameOne={renameOne}
+          overrideOne={overrideOne}
           applyByIds={applyByIds}
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
@@ -375,6 +410,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           acceptOne={acceptOne}
           rejectOne={rejectOne}
           renameOne={renameOne}
+          overrideOne={overrideOne}
           applyByIds={applyByIds}
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
@@ -387,6 +423,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           acceptOne={acceptOne}
           rejectOne={rejectOne}
           renameOne={renameOne}
+          overrideOne={overrideOne}
           applyByIds={applyByIds}
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
@@ -399,6 +436,7 @@ export function SuggestionReview({ suggestions, loading, failed, onRetry, kind =
           acceptOne={acceptOne}
           rejectOne={rejectOne}
           renameOne={renameOne}
+          overrideOne={overrideOne}
           applyByIds={applyByIds}
           rejectByIds={rejectByIds}
           decidePending={decide.isPending}
@@ -455,6 +493,7 @@ function BookmarkGroupList({
   acceptOne,
   rejectOne,
   renameOne,
+  overrideOne,
   applyByIds,
   rejectByIds,
   isRename,
@@ -463,6 +502,8 @@ function BookmarkGroupList({
   acceptOne: (item: AiSuggestion) => void;
   rejectOne: (item: AiSuggestion) => void;
   renameOne: (item: AiSuggestion, name: string) => void;
+  /** Category rows only: accept the row with a replacement placement path. */
+  overrideOne: (item: AiSuggestion, path: string) => void;
   applyByIds: (ids: string[]) => void;
   rejectByIds: (ids: string[]) => void;
   decidePending: boolean;
@@ -533,6 +574,7 @@ function BookmarkGroupList({
                   onAccept={() => acceptOne(item)}
                   onReject={() => rejectOne(item)}
                   onRename={(name) => renameOne(item, name)}
+                  onOverride={(path) => overrideOne(item, path)}
                   isRenameRow={isRename}
                 />
               </li>
@@ -548,6 +590,7 @@ function TopicGroupList({  groups,
   acceptOne,
   rejectOne,
   renameOne,
+  overrideOne,
   applyByIds,
   rejectByIds,
   decidePending,
@@ -558,6 +601,8 @@ function TopicGroupList({  groups,
   acceptOne: (item: AiSuggestion) => void;
   rejectOne: (item: AiSuggestion) => void;
   renameOne: (item: AiSuggestion, name: string) => void;
+  /** Category rows only: accept the row with a replacement placement path. */
+  overrideOne: (item: AiSuggestion, path: string) => void;
   applyByIds: (ids: string[]) => void;
   rejectByIds: (ids: string[]) => void;
   decidePending: boolean;
@@ -606,6 +651,7 @@ function TopicGroupList({  groups,
                   onAccept={() => acceptOne(item)}
                   onReject={() => rejectOne(item)}
                   onRename={(name) => renameOne(item, name)}
+                  onOverride={(path) => overrideOne(item, path)}
                   isRenameRow={isRename}
                 />
               </li>
@@ -622,6 +668,7 @@ function HierarchyGroupList({
   acceptOne,
   rejectOne,
   renameOne,
+  overrideOne,
   applyByIds,
   rejectByIds,
   decidePending,
@@ -632,6 +679,8 @@ function HierarchyGroupList({
   acceptOne: (item: AiSuggestion) => void;
   rejectOne: (item: AiSuggestion) => void;
   renameOne: (item: AiSuggestion, name: string) => void;
+  /** Category rows only: accept the row with a replacement placement path. */
+  overrideOne: (item: AiSuggestion, path: string) => void;
   applyByIds: (ids: string[]) => void;
   rejectByIds: (ids: string[]) => void;
   decidePending: boolean;
@@ -708,6 +757,7 @@ function HierarchyGroupList({
                           onAccept={() => acceptOne(item)}
                           onReject={() => rejectOne(item)}
                           onRename={(name) => renameOne(item, name)}
+                          onOverride={(path) => overrideOne(item, path)}
                           isRenameRow={isRename}
                         />
                       </li>
@@ -747,6 +797,7 @@ function HierarchyGroupList({
                           onAccept={() => acceptOne(item)}
                           onReject={() => rejectOne(item)}
                           onRename={(name) => renameOne(item, name)}
+                          onOverride={(path) => overrideOne(item, path)}
                           isRenameRow={isRename}
                         />
                       </li>
@@ -767,12 +818,17 @@ function TagProposal({
   onAccept,
   onReject,
   onRename,
+  onOverride,
   isRenameRow = false,
 }: {
   item: AiSuggestion;
   onAccept: () => void;
   onReject: () => void;
   onRename: (name: string) => void;
+  /** Category rows only: accept the row with a replacement placement path
+   *  ("改判"). Distinct from a rename — the path is written as the bookmark's
+   *  primary category and recorded as `modified` feedback on the server. */
+  onOverride?: (path: string) => void;
   /** Rename queue row: `topic` is the ORIGINAL title, `tagName` the proposed
    *  one — rendered as a before → after comparison instead of a tag pill. */
   isRenameRow?: boolean;
@@ -785,7 +841,8 @@ function TagProposal({
   const percent = Math.round(item.confidence * 100);
   // CategorySync (C2-2): a category row proposes a placement path, not a free
   // label — renaming it would mean picking a different node, which is a
-  // manual re-classification, not an edit. Hide the pencil for those rows.
+  // manual re-classification, not an edit. Category rows therefore get an
+  // explicit "改判" control (a path input → `onOverride`) instead of a pencil.
   const isCategoryRow = item.kind === 'category';
 
   if (decided) {
@@ -933,7 +990,55 @@ function TagProposal({
     );
   }
 
-  // --- Tag / category rows (unchanged behaviour) ---------------------------
+  // --- Tag / category rows --------------------------------------------------
+
+  // Category "改判" editor: a placement path ("开发技术 > 前端开发") instead
+  // of a free label. The server splits on ">" and trims each segment.
+  if (editing && isCategoryRow) {
+    const confirmOverride = () => {
+      const path = draft.trim().replace(/\s*>\s*/g, ' > ');
+      if (path && path !== item.tagName && onOverride) {
+        setLabel(path);
+        setDecided('accept');
+        onOverride(path);
+      } else {
+        setEditing(false);
+      }
+    };
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-1 py-0.5">
+        <input
+          autoFocus
+          value={draft}
+          placeholder="如 开发技术 > 前端开发"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
+            if (e.key === 'Enter') confirmOverride();
+            else if (e.key === 'Escape') setEditing(false);
+          }}
+          className="focus-ring w-48 rounded-xs bg-canvas px-1.5 py-0.5 text-2xs text-ink ring-1 ring-line"
+          aria-label={`改判分类 ${item.tagName}`}
+        />
+        <button
+          type="button"
+          aria-label="确认改判"
+          className="focus-ring rounded-xs p-1 text-positive-ink transition-colors duration-150 ease-out-soft hover:bg-positive-soft"
+          onClick={confirmOverride}
+        >
+          <Check size={12} />
+        </button>
+        <button
+          type="button"
+          aria-label="取消改判"
+          className="focus-ring rounded-xs p-1 text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-hover"
+          onClick={() => setEditing(false)}
+        >
+          <X size={12} />
+        </button>
+      </span>
+    );
+  }
 
   if (editing) {
     return (
@@ -1016,7 +1121,7 @@ function TagProposal({
           </span>
         )}
 
-        {!isCategoryRow && (
+        {!isCategoryRow ? (
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -1025,6 +1130,21 @@ function TagProposal({
           >
             <Pencil size={12} />
           </button>
+        ) : (
+          onOverride && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(item.tagName);
+                setEditing(true);
+              }}
+              aria-label={`改判分类 ${item.tagName}`}
+              title="改为其他分类路径"
+              className="focus-ring ml-0.5 rounded-xs p-1 text-ink-muted transition-colors duration-150 ease-out-soft hover:bg-surface-hover hover:text-ink"
+            >
+              <Pencil size={12} />
+            </button>
+          )
         )}
         <button
           type="button"

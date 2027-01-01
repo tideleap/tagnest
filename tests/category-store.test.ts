@@ -382,6 +382,75 @@ describe('decideCategorySuggestions — single placement, never bookmark_tags', 
 });
 
 /* ------------------------------------------------------------------ *
+ * decideCategorySuggestions — overridePath 一键改判 (FE-13)
+ * ------------------------------------------------------------------ */
+
+describe('decideCategorySuggestions — overridePath one-click correction', () => {
+  it('accept with overridePath materialises the user path and records a modified feedback', async () => {
+    const { env, state } = makeEnv({
+      bookmarks: [bookmark('b1')],
+      tag_suggestions: [categorySuggestion('s1', 'b1', '生活')],
+    });
+    const outcome = await decideCategorySuggestions(env, 'u1', ['s1'], 'accept', {
+      overridePath: '开发技术 > 前端开发',
+    });
+    // The overridden path was materialised (2 new nodes), not the proposed one.
+    expect(outcome).toEqual({ accepted: 1, rejected: 0, tagsCreated: 2 });
+    expect(state.tags.some((t) => t.name === '开发技术')).toBe(true);
+    expect(state.tags.some((t) => t.name === '前端开发')).toBe(true);
+    expect(state.tags.some((t) => t.name === '生活')).toBe(false);
+    expect(state.bookmark_primary_category).toHaveLength(1);
+    const leaf = state.tags.find((t) => t.name === '前端开发');
+    expect(state.bookmark_primary_category[0].tag_id).toBe(leaf?.id);
+
+    // The correction is recorded as a 'modified' feedback event under the
+    // chosen path, so future runs learn the move.
+    expect(state.ai_feedback).toHaveLength(1);
+    expect(state.ai_feedback[0].action).toBe('modified');
+    expect(state.ai_feedback[0].tag_name).toBe('开发技术 > 前端开发');
+
+    // The suggestion row carries the path the user actually chose.
+    expect(state.tag_suggestions[0].status).toBe('accepted');
+    expect(state.tag_suggestions[0].tag_name).toBe('开发技术 > 前端开发');
+  });
+
+  it('overridePath with multiple ids degrades to the proposed paths (endpoint enforces single)', async () => {
+    const { env, state } = makeEnv({
+      bookmarks: [bookmark('b1'), bookmark('b2')],
+      tag_suggestions: [
+        categorySuggestion('s1', 'b1', '生活'),
+        categorySuggestion('s2', 'b2', '工作'),
+      ],
+    });
+    const outcome = await decideCategorySuggestions(env, 'u1', ['s1', 's2'], 'accept', {
+      overridePath: '开发技术',
+    });
+    // Both rows land on their own proposed paths; no override, no 'modified'.
+    expect(outcome).toEqual({ accepted: 2, rejected: 0, tagsCreated: 2 });
+    expect(state.tags.some((t) => t.name === '生活')).toBe(true);
+    expect(state.tags.some((t) => t.name === '工作')).toBe(true);
+    expect(state.tags.some((t) => t.name === '开发技术')).toBe(false);
+    expect(state.ai_feedback.every((f) => f.action === 'accepted')).toBe(true);
+    expect(state.tag_suggestions.find((s) => s.id === 's1')?.tag_name).toBe('生活');
+    expect(state.tag_suggestions.find((s) => s.id === 's2')?.tag_name).toBe('工作');
+  });
+
+  it('overridePath is trimmed and capped at three segments', async () => {
+    const { env, state } = makeEnv({
+      bookmarks: [bookmark('b1')],
+      tag_suggestions: [categorySuggestion('s1', 'b1', '生活')],
+    });
+    const outcome = await decideCategorySuggestions(env, 'u1', ['s1'], 'accept', {
+      overridePath: '  A >  B > C > D  ',
+    });
+    // Only the first three segments survive the cap.
+    expect(outcome.tagsCreated).toBe(3);
+    expect(state.tags.some((t) => t.name === 'D')).toBe(false);
+    expect(state.tag_suggestions[0].tag_name).toBe('A > B > C');
+  });
+});
+
+/* ------------------------------------------------------------------ *
  * autoApplyCategories
  * ------------------------------------------------------------------ */
 

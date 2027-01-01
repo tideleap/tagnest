@@ -38,6 +38,8 @@ export interface BookmarkRow {
   created_at: string;
   /** Bumped by category placement writes so sync-pull sees the change (C5-2). */
   updated_at?: string;
+  /** FE-2: persisted readable text, reused as the classify input excerpt. */
+  content_text?: string | null;
 }
 
 export interface BookmarkTagRow {
@@ -449,7 +451,7 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
       return rows.map((b) => ({ id: b.id }));
     }
 
-    if (sql.startsWith('SELECT ID, URL, TITLE, DESCRIPTION FROM BOOKMARKS')) {
+    if (sql.startsWith('SELECT ID, URL, TITLE, DESCRIPTION, CONTENT_TEXT FROM BOOKMARKS')) {
       const userId = String(params[0]);
       const ids = params.slice(1).map(String);
       return state.bookmarks
@@ -459,6 +461,7 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
           url: b.url,
           title: b.title,
           description: b.description,
+          content_text: (b as { content_text?: string | null }).content_text ?? null,
         }));
     }
 
@@ -1174,6 +1177,20 @@ export function createAiDb(seed?: Partial<AiDbState>): AiDb {
         }
       }
       return changes;
+    }
+
+    // decideCategorySuggestions overridePath correction ("keep the record
+    // honest"): binds [tagName, id, userId] and only touches kind='category'.
+    if (sql.startsWith('UPDATE TAG_SUGGESTIONS SET TAG_NAME =')) {
+      const tagName = String(params[0]);
+      const id = String(params[1]);
+      const userId = String(params[2]);
+      const row = state.tag_suggestions.find(
+        (s) => s.id === id && s.user_id === userId && s.kind === 'category',
+      );
+      if (!row) return 0;
+      row.tag_name = tagName;
+      return 1;
     }
 
     // ensureCategoryPath / ensureCategoryPaths: canonical re-homing of a

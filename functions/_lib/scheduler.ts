@@ -8,6 +8,7 @@
  *   backup       → runBackupsForUser for each target whose frequency elapsed
  *   snapshots    → refresh one stale screenshot per user (oldest first)
  *   link_health  → probe the least-recently-checked bookmarks, persist results
+ *   tag_governance → scan the user's tags for merge/cleanup candidates (P1)
  *
  * Due-ness is always derived from the source tables (the existing columns are
  * the single source of truth). `scheduled_jobs` is only a run ledger for
@@ -21,15 +22,22 @@ import { newId, nowIso } from './ids';
 import { refreshDueFeeds } from './feed-due';
 import { runBackupsForUser } from './backup-run';
 import { listProbeCandidates, probeBookmarks, recordProbeResults } from './healthcheck';
-import { PRIVATE_BOOKMARK_CLAUSE, listBookmarksWithSnapshots, loadSnapshotRetentionLimit, updateBookmarkSnapshots } from './db';
+import { PRIVATE_BOOKMARK_CLAUSE, listBookmarksWithSnapshots, loadSnapshotRetentionLimit, parseTagAliases, updateBookmarkSnapshots } from './db';
+import { normalizeKey } from './ai/taxonomy';
 import {
   captureAndStoreBookmarkSnapshot,
   deleteSnapshots,
   snapshotTimestamp,
 } from './snapshots';
 
-export type ScheduledKind = 'feeds' | 'backup' | 'snapshots' | 'link_health';
-export const SCHEDULED_KINDS: ScheduledKind[] = ['feeds', 'backup', 'snapshots', 'link_health'];
+export type ScheduledKind = 'feeds' | 'backup' | 'snapshots' | 'link_health' | 'tag_governance';
+export const SCHEDULED_KINDS: ScheduledKind[] = [
+  'feeds',
+  'backup',
+  'snapshots',
+  'link_health',
+  'tag_governance',
+];
 
 /** Advisory cadence shown in the ledger and used for next_run_at. */
 const KIND_INTERVAL_MS: Record<ScheduledKind, number> = {
@@ -37,6 +45,7 @@ const KIND_INTERVAL_MS: Record<ScheduledKind, number> = {
   backup: 24 * 60 * 60 * 1000,
   snapshots: 24 * 60 * 60 * 1000,
   link_health: 6 * 60 * 60 * 1000,
+  tag_governance: 7 * 24 * 60 * 60 * 1000,
 };
 
 const BACKUP_WINDOW_MS: Record<string, number> = {
@@ -51,6 +60,8 @@ export const SNAPSHOT_REFRESH_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const SNAPSHOTS_PER_USER = 1;
 const PROBES_PER_USER = 8;
 const MAX_USERS_PER_KIND = 50;
+/** Governance summary caps — the ledger detail is a digest, not a dump. */
+const GOVERNANCE_MAX_CANDIDATES = 20;
 
 export type JobStatus = 'ok' | 'partial' | 'failed' | 'skipped';
 
@@ -242,6 +253,85 @@ async function runLinkHealthJob(env: Env, userId: string, nowMs: number): Promis
   }
 }
 
+async function runTagGovernanceJob(env: Env, userId: string, nowMs: number): Promise<JobRun> {
+  try {
+    const rows = await env.DB.prepare(
+      `SELECT t.id, t.name, t.aliases,
+              (SELECT COUNT(*) FROM bookmark_tags bt
+                 JOIN bookmarks b ON b.id = bt.bookmark_id AND b.deleted_at IS NULL
+                WHERE bt.tag_id = t.id) AS usage_count
+         FROM tags t
+        WHERE t.user_id = ?`,
+    )
+      .bind(userId)
+      .all<{ id: string; name: string; aliases: string | null; usage_count: number }>();
+    if (rows.results.length === 0) {
+      return { userId, kind: 'tag_governance', status: 'skipped', detail: { reason: 'no-tags' } };
+    }
+
+    const byId = new Map(rows.results.map((r) => [r.id, r]));
+
+    // Merge candidates: two distinct tags whose name/alias sets share a
+    // normalized key ("frontend" alias on 前端 vs a literal "frontend" tag).
+    // Groups are keyed off the first colliding tag so chains collapse into one
+    // candidate instead of n² pairs.
+    const seen = new Map<string, string>();
+    const merges: Array<{ ids: string[]; names: string[] }> = [];
+    const mergeIndex = new Map<string, number>();
+    for (const row of rows.results) {
+      const keys = [
+        ...new Set([row.name, ...parseTagAliases(row.aliases)].map(normalizeKey).filter(Boolean)),
+      ];
+      for (const key of keys) {
+        const first = seen.get(key);
+        if (first == null) {
+          seen.set(key, row.id);
+          continue;
+        }
+        if (first === row.id) continue;
+        const known = mergeIndex.get(first);
+        if (known != null) {
+          if (!merges[known].ids.includes(row.id)) {
+            merges[known].ids.push(row.id);
+            merges[known].names.push(row.name);
+          }
+          mergeIndex.set(row.id, known);
+        } else {
+          const idx = merges.length;
+          merges.push({
+            ids: [first, row.id],
+            names: [byId.get(first)?.name ?? first, row.name],
+          });
+          mergeIndex.set(first, idx);
+          mergeIndex.set(row.id, idx);
+        }
+        break;
+      }
+    }
+
+    // Cleanup candidates: tags with zero live bookmark associations.
+    const unused = rows.results.filter((r) => r.usage_count === 0);
+
+    return {
+      userId,
+      kind: 'tag_governance',
+      status: 'ok',
+      detail: {
+        totalTags: rows.results.length,
+        mergeCount: merges.length,
+        merges: merges.slice(0, GOVERNANCE_MAX_CANDIDATES),
+        unusedCount: unused.length,
+        unused: unused
+          .slice(0, GOVERNANCE_MAX_CANDIDATES)
+          .map((r) => ({ id: r.id, name: r.name })),
+        at: new Date(nowMs).toISOString(),
+      },
+    };
+  } catch (e) {
+    return { userId, kind: 'tag_governance', status: 'failed', detail: {}, error: errText(e) };
+  }
+}
+
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -273,12 +363,14 @@ async function usersForKind(env: Env, kind: ScheduledKind): Promise<string[]> {
           WHERE b.deleted_at IS NULL AND b.is_archived = 0 AND ${PRIVATE_BOOKMARK_CLAUSE}
           ORDER BY b.user_id`,
       );
+    case 'tag_governance':
+      return distinctUsers(env, `SELECT DISTINCT user_id FROM tags ORDER BY user_id`);
   }
 }
 
 /**
  * Runs every due job once. `kinds` narrows which families run (useful for
- * manual tests / individual crons); by default all four run.
+ * manual tests / individual crons); by default all five run.
  */
 export async function runTick(
   env: Env,
@@ -303,6 +395,7 @@ export async function runTick(
       if (kind === 'feeds') run = await runFeedsJob(env, userId, nowMs);
       else if (kind === 'backup') run = await runBackupJob(env, userId, nowMs);
       else if (kind === 'snapshots') run = await runSnapshotsJob(env, userId, nowMs);
+      else if (kind === 'tag_governance') run = await runTagGovernanceJob(env, userId, nowMs);
       else run = await runLinkHealthJob(env, userId, nowMs);
       await recordLedger(env, run, nowMs);
       ran.push(run);

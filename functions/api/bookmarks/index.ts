@@ -4,6 +4,7 @@ import { requireUserId } from '../../_lib/auth';
 import { badRequest, conflict, json, readJson } from '../../_lib/http';
 import { newId, nowIso } from '../../_lib/ids';
 import { ensureTags, listBookmarks, loadBookmark, loadSnapshotRetentionLimit, loadSnapshotState, setBookmarkTags, updateBookmarkSnapshots } from '../../_lib/db';
+import { applyRulesForBookmarks } from '../../_lib/rules';
 import { canonicalUrl, faviconFor, titleFallback, urlKey } from '../../_lib/urlkey';
 import { createLogger } from '../../_lib/logger';
 import { enrichBookmark } from '../../_lib/ai';
@@ -114,6 +115,14 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   if (Array.isArray(body.tagNames) && body.tagNames.length > 0) {
     const { ids } = await ensureTags(ctx.env, userId, body.tagNames.slice(0, 30));
     await setBookmarkTags(ctx.env, inserted.id, ids);
+  }
+
+  // FE-8: deterministic rules run before the AI pass and are never overridden
+  // by it. Best-effort — a mis-configured rule must never fail the save.
+  try {
+    await applyRulesForBookmarks(ctx.env, userId, [inserted.id], 'manual');
+  } catch {
+    /* rules are advisory on the create path */
   }
 
   const created = await loadBookmark(ctx.env, userId, inserted.id);

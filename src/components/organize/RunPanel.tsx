@@ -1,8 +1,9 @@
-import { AlertTriangle, CircleStop, Cpu, FlaskConical, FolderTree, Play, Sparkles } from 'lucide-react';
+import { AlertTriangle, CircleStop, Cpu, FileText, FlaskConical, FolderTree, Play, Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import type { AiEngineKind, AiJobTarget, AiOverview, AutoGroupResult } from '@shared/types';
 import { Badge, Button, SegmentedControl } from '@/components/ui';
 import { cx } from '@/lib/cx';
-import { useAiEstimate, type RunState } from '@/hooks/queries/organize';
+import { useAiEstimate, useBackfillContent, type RunState } from '@/hooks/queries/organize';
 
 /**
  * Scope selection, the run button, and live progress.
@@ -55,6 +56,21 @@ function formatDuration(seconds: number): string {
   return rest > 0 ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
 }
 
+/** Per-call batch size for the content backfill loop (server cap is 20). */
+const BACKFILL_BATCH = 20;
+
+/** Upper bound on consecutive backfill calls inside one wizard pass. */
+const BACKFILL_MAX_ROUNDS = 50;
+
+interface BackfillState {
+  running: boolean;
+  stored: number;
+  failed: number;
+  remaining: number | null;
+}
+
+const BACKFILL_IDLE: BackfillState = { running: false, stored: 0, failed: 0, remaining: null };
+
 const ENGINE_LABEL: Record<AiEngineKind, string> = {
   model: '模型',
   fallback: '规则兜底',
@@ -75,6 +91,26 @@ export function RunPanel({ overview, run, target, onTargetChange, kind = 'taggin
   const total = overview?.totalBookmarks ?? 0;
   // Rename has no "untagged" semantics: `untagged` promotes to all server-side.
   const scopeSize = isRename || target === 'all' ? total : untagged;
+
+  // FE-2 bridge (categorize track): pull persisted page content in before a
+  // whole-library re-classification so the engine classifies on real text.
+  const backfill = useBackfillContent();
+  const [backfillState, setBackfillState] = useState<BackfillState>(BACKFILL_IDLE);
+  const runBackfill = async () => {
+    setBackfillState({ running: true, stored: 0, failed: 0, remaining: null });
+    let stored = 0;
+    let failed = 0;
+    let remaining: number | null = null;
+    for (let round = 0; round < BACKFILL_MAX_ROUNDS; round += 1) {
+      const res = await backfill.mutateAsync(BACKFILL_BATCH);
+      stored += res.stored;
+      failed += res.failed;
+      remaining = res.remaining;
+      setBackfillState({ running: true, stored, failed, remaining });
+      if (res.remaining === 0 || res.processed === 0) break;
+    }
+    setBackfillState({ running: false, stored, failed, remaining });
+  };
 
   // The forecast only makes sense while idle; a running job already has real
   // counters, and fetching mid-run would just churn the cache. Keyed by kind so
@@ -170,6 +206,31 @@ export function RunPanel({ overview, run, target, onTargetChange, kind = 'taggin
                 : `重新分析全部 ${total} 条书签，已有标签不会被覆盖，只会补充建议。`}
         </p>
       </div>
+
+      {/* FE-2 bridge: content-enhanced categorisation (categorize track only). */}
+      {isCategorize && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-soft bg-sunken-wash px-3 py-2">
+          <FileText size={14} className="shrink-0 text-ink-faint" aria-hidden />
+          <p className="min-w-0 flex-1 text-2xs leading-relaxed text-ink-muted">
+            正文增强：已保存正文的分类输入更准（不实时抓网页）。全库重分类前建议先抓取。
+          </p>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={backfillState.running}
+            onClick={() => void runBackfill()}
+          >
+            抓取缺失正文
+          </Button>
+          {backfillState.remaining !== null && (
+            <span className="text-2xs tabular-nums text-ink-muted">
+              剩余 {backfillState.remaining} · 已存 {backfillState.stored}
+              {backfillState.failed > 0 && ` · 失败 ${backfillState.failed}`}
+              {!backfillState.running && backfillState.remaining === 0 && ' · 全部就绪'}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Pre-run cost forecast (plan A1). Rendered only while idle — once a
           job exists, real counters below replace the estimate. */}

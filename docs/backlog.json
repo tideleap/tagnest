@@ -2601,7 +2601,7 @@
         {
           "type": "grep",
           "path": "src/pages/SettingsPage.test.tsx",
-          "pattern": "groups the 13 panes"
+          "pattern": "groups the 14 panes"
         },
         {
           "type": "grep",
@@ -2942,6 +2942,64 @@
         }
       ],
       "note": "functions/_lib/zip.ts 实现零依赖 STORE 方式 zip（UTF-8 文件名、标准 CRC32、DOS 时间、中央目录 + EOCD）；export 新增 format=md：每条书签生成带 YAML frontmatter（title/url/created/updated/tags/collections/favorite/archived/snapshot）的 .md，文件名由 markdownSlug 生成（保留中日韩字符、去非法字符、附加 id 前 8 位防冲突），includeContent 默认对 md 开启以附带正文；集合写入 index.md；输出 application/zip；StorageSection 增加格式选项与「包含已抓取的正文」开关，ImportPage 导出区新增入口；单次最多 10000 条。"
+    },
+    {
+      "id": "FE-8",
+      "title": "自动规则引擎：条件/动作模型 + 四条触发路径 + CRUD/dry-run/apply/undo 端点 + 设置页规则面板",
+      "source": "P1 整理批次 2027-01-01（任务 #11）",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        { "type": "file", "path": "functions/_lib/rules.ts" },
+        { "type": "grep", "path": "functions/api/rules/[id]/[action].ts", "pattern": "dry-run" },
+        { "type": "grep", "path": "src/pages/settings/RulesSection.tsx", "pattern": "试运行" },
+        { "type": "grep", "path": "tests/rules.test.ts", "pattern": "dry-run" },
+        { "type": "grep", "path": "migrations/0032_rules.sql", "pattern": "rule_runs" }
+      ],
+      "note": "migrations/0032_rules.sql 建 rules + rule_runs；functions/_lib/rules.ts 引擎（5 类条件 domain/url_prefix/title_contains/has_tag/source，动作加标签/集合/归档/收藏，cap 50 条、优先级 1-1000、dry-run 扫描 ≤200、全库应用 ≤2000、undo ≤1000 行）；POST 创建/列表、PATCH/DELETE、[action] 端点 dry-run/apply/undo；四条触发路径接线（manual 创建、import commit、sync-push 仅新行、feed 批写后 best-effort）；shared/types.ts 类型 + rules.ts hooks + SettingsPage「自动规则」面板（列表/开关/试运行/应用/撤销/编辑/删除 + 新建表单）；tests/rules.test.ts 17 用例。"
+    },
+    {
+      "id": "FE-12",
+      "title": "全库重分类正文桥接：content_text 作 pageExcerpt 输入 + 分类轨道「抓取缺失正文」向导",
+      "source": "P1 整理批次 2027-01-01（任务 #12）",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "functions/_lib/ai/store.ts", "pattern": "pageExcerpt" },
+        { "type": "grep", "path": "src/components/organize/RunPanel.tsx", "pattern": "抓取缺失正文" },
+        { "type": "grep", "path": "src/hooks/queries/organize.ts", "pattern": "useBackfillContent" },
+        { "type": "grep", "path": "tests/bookmark-inputs-content.test.ts", "pattern": "pageExcerpt" }
+      ],
+      "note": "loadBookmarkInputs SELECT 加 content_text，非空白时折叠为 pageExcerpt（EXCERPT_CHARS=500 截断）——方案A 弃实时抓正文后这是分类两轨唯一的内容输入来源；RunPanel 分类轨道新增「正文增强」区块，BACKFILL_BATCH=20/BACKFILL_MAX_ROUNDS=50 循环调用 /bookmarks/content/backfill 直至 remaining=0；useBackfillContent hook；tests/bookmark-inputs-content.test.ts 3 用例（折叠/缺失/截断）。target=all + kind=categorize 的全库 job 复用既有调度。"
+    },
+    {
+      "id": "FE-13",
+      "title": "分类可解释性与一键纠正：改判路径写 'modified' 反馈 + 建议行同步 + 只看待定过滤",
+      "source": "P1 整理批次 2027-01-01（任务 #13）",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "functions/_lib/ai/store.ts", "pattern": "overrideApplied" },
+        { "type": "grep", "path": "functions/api/ai/suggestions/apply.ts", "pattern": "overridePath" },
+        { "type": "grep", "path": "src/components/organize/SuggestionReview.tsx", "pattern": "改判" },
+        { "type": "grep", "path": "tests/category-store.test.ts", "pattern": "overridePath" },
+        { "type": "grep", "path": "tests/category-api.test.ts", "pattern": "overridePath" }
+      ],
+      "note": "decideCategorySuggestions 加 opts.overridePath：split '>'/trim/≤3 段，单条 id 生效，placement 用新路径、feedback 记 'modified'、tag_suggestions.tag_name 同步为用户实际选择（\"keep the record honest\"）；apply 端点校验多 id + overridePath 返回 400；SuggestionReview 分类行新增改判控件（Pencil 打开行内路径输入，Enter/确认触发 accept+overridePath），三个分组视图全接线；工具栏「只看待定」开关（confidence < SAFE_THRESHOLD=0.8，即安全应用覆盖不到的行）；category-store 3 用例 + category-api 2 用例。"
+    },
+    {
+      "id": "FE-14",
+      "title": "标签治理：scheduled tag_governance 周巡检（合并/清理摘要）+ ensureTags 导入期别名归一",
+      "source": "P1 整理批次 2027-01-01（任务 #14）",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "functions/_lib/db.ts", "pattern": "parseTagAliases" },
+        { "type": "grep", "path": "functions/_lib/scheduler.ts", "pattern": "tag_governance" },
+        { "type": "grep", "path": "functions/_lib/db.ts", "pattern": "normalizeKey" },
+        { "type": "grep", "path": "tests/tag-alias-resolution.test.ts", "pattern": "tag_governance" }
+      ],
+      "note": "ensureTags（manual/import/sync-push/feed 唯一写入口）对未命中名称增加别名遍历：SELECT tags WHERE aliases IS NOT NULL，normalizeKey（大小写/全角/分隔符/复数）匹配 name+aliases，命中折叠到既有标签，失败 best-effort 降级为纯名称匹配；scheduler 新增 tag_governance kind（7 天周期）：按用户扫描 tags 用量，归一化键冲突聚合为合并候选、0 关联标签为清理候选，摘要（merges/unused 各截 20）写 scheduled_jobs.detail 台账；tests/tag-alias-resolution.test.ts 8 用例（parseTagAliases 6 + ensureTags 别名 4 + 巡检 2）。"
     }
   ]
 }

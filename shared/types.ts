@@ -1384,3 +1384,49 @@ export interface FeedRefreshResult {
   skipped: number;
   failed: number;
 }
+
+/* ------------------------------------------------------------------ *
+ * FE-8 — automation rules ("if … then …", applied before AI organise)
+ * ------------------------------------------------------------------ */
+
+export type RuleConditionType = 'domain' | 'url_prefix' | 'title_contains' | 'has_tag' | 'source';
+
+export type RuleSource = 'manual' | 'extension' | 'import' | 'sync' | 'feed';
+
+export interface RuleCondition {
+  type: RuleConditionType;
+  value: string;
+}
+
+export interface RuleAction {
+  addTags?: string[];
+  collectionId?: string | null;
+  archive?: boolean;
+  favorite?: boolean;
+}
+
+export interface RuleRecord {
+  id: string;
+  name: string;
+  enabled: boolean;
+  priority: number;
+  condition: RuleCondition;
+  action: RuleAction;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RuleDryRunResult {
+  scanned: number;
+  matched: { id: string; title: string; url: string }[];
+}
+
+export interface RuleApplyResult {
+  scanned: number;
+  matched: number;
+  changed: number;
+}
+
+export interface RuleUndoResult {
+  reverted: number;
+}

@@ -797,4 +797,58 @@ describe('POST /api/ai/suggestions/apply — category', () => {
       applyHandler(applyCtx(env, { action: 'accept', ids: [], kind: 'category' })),
     ).rejects.toMatchObject({ status: 400 });
   });
+
+  it('passes overridePath through for a single category suggestion', async () => {
+    const seed = baseSeed();
+    seed.tag_suggestions = [
+      {
+        id: 'cs1', user_id: USER, bookmark_id: 'b1', job_id: 'cj1',
+        tag_name: '生活', tag_id: null, confidence: 0.9,
+        source: 'model', reason: null, kind: 'category',
+        status: 'pending', decided_at: null, created_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+    const { env, state } = makeAiEnv(seed);
+
+    const res = await applyHandler(
+      applyCtx(env, {
+        action: 'accept',
+        ids: ['cs1'],
+        kind: 'category',
+        overridePath: '开发技术 > 前端开发',
+      }),
+    );
+    expect(res.status).toBe(200);
+
+    // The user path, not the proposed one, was materialised and recorded.
+    expect(state.bookmark_primary_category).toHaveLength(1);
+    const leaf = state.tags.find((t) => t.name === '前端开发');
+    expect(state.bookmark_primary_category[0].tag_id).toBe(leaf?.id);
+    expect(state.tag_suggestions[0].tag_name).toBe('开发技术 > 前端开发');
+  });
+
+  it('rejects an overridePath with multiple ids (one-click correction is per-row)', async () => {
+    const seed = baseSeed();
+    seed.tag_suggestions = [
+      {
+        id: 'cs1', user_id: USER, bookmark_id: 'b1', job_id: 'cj1',
+        tag_name: '生活', tag_id: null, confidence: 0.9,
+        source: 'model', reason: null, kind: 'category',
+        status: 'pending', decided_at: null, created_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'cs2', user_id: USER, bookmark_id: 'b2', job_id: 'cj1',
+        tag_name: '工作', tag_id: null, confidence: 0.9,
+        source: 'model', reason: null, kind: 'category',
+        status: 'pending', decided_at: null, created_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+    const { env } = makeAiEnv(seed);
+
+    await expect(
+      applyHandler(
+        applyCtx(env, { action: 'accept', ids: ['cs1', 'cs2'], kind: 'category', overridePath: '开发技术' }),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
 });

@@ -164,6 +164,9 @@ const MIGRATION_PROBES = {
   // needed once and is intentionally gated behind this probe.
   '0031_content_health.sql':
     `SELECT COUNT(*) AS present FROM pragma_table_info('bookmarks') WHERE name='content_text'`,
+  // 0032 creates the rules engine tables (idempotent). Probe the rules table.
+  '0032_rules.sql':
+    `SELECT COUNT(*) AS present FROM sqlite_master WHERE type='table' AND name='rules'`,
 };
 
 const MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS _d1_migrations (

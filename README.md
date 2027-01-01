@@ -301,6 +301,12 @@ TagNest 是某款书签管理器产品理念的独立清洁室实现（clean-roo
 
 ## 优化变更记录
 
+- **2027-01-01 · P1 整理批次（FE-8 / FE-12 … FE-14，应用版本 1.3.0）** — 聚焦整理、标签与分类的自动化与可纠错性，落地记录见 [`docs/P1-ORGANIZE-2027.md`](docs/P1-ORGANIZE-2027.md)。
+  - **FE-8 自动规则引擎**：迁移 `0032_rules.sql`；五类条件（域名/URL 前缀/标题/已有标签/来源）× 动作（加标签/入集合/归档/收藏），创建/编辑/删除、试运行、全库应用与撤销；manual / import / sync-push / feed 四条路径自动触发；设置页新增「自动规则」面板。
+  - **FE-12 全库重分类正文桥接**：持久化正文（`content_text`）作为分类输入的 `pageExcerpt`（500 字），分类轨道提供「抓取缺失正文」向导循环回填。
+  - **FE-13 分类一键纠正**：分类建议卡片支持「改判」为指定路径，写入 placement 并记 `modified` 反馈（越用越准）；建议行同步为用户实际选择；队列支持「只看待定」（低于 80% 置信度）过滤。
+  - **FE-14 标签治理**：`ensureTags` 导入期经 `tags.aliases` + 归一化键折叠近似拼写（"frontend" → 已有「前端」）；新增每周 `tag_governance` 调度任务，产出合并/清理候选摘要写入 `scheduled_jobs` 台账。
+  - **验证**：后端 113 文件 / 1365 用例、前端 33 文件 / 231 用例、`npm run verify` 全绿；需求台账新增 4 项至 127 项 / 待办 0。
 - **2027-01-01 · P0 功能批次（FE-1 … FE-5，应用版本 1.2.0）** — 依据 [`docs/FEATURE-GAP-2027.md`](docs/FEATURE-GAP-2027.md) 的 P0 清单逐项落地，落地记录见 [`docs/P0-FE1-FE5-2027.md`](docs/P0-FE1-FE5-2027.md)。
   - **FE-1 统一调度骨架**：迁移 `0030_scheduler.sql` 新增 `scheduled_jobs` 台账；`functions/_lib/scheduler.ts` 统一 `feeds / backup / snapshots / link_health` 四类到期任务，`POST /api/jobs/tick`（`x-scheduler-key` 常量时间鉴权）+ `GET /api/scheduled` 查询。
   - **FE-2 正文持久化与检索**：迁移 `0031_content_health.sql` 增加 `content_text` 等健康列并以正文重建 FTS5；新增正文抓取/读取/回填端点；搜索支持 `is:` / `after:` / `has:` 运算符与命中片段。

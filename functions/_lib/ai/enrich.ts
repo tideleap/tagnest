@@ -78,7 +78,7 @@ const MAX_BODY_BYTES = 300_000;
 const CONCURRENCY = 6;
 
 /** Excerpt length fed into the prompt (characters). */
-const EXCERPT_CHARS = 500;
+export const EXCERPT_CHARS = 500;
 
 export interface PageExcerpt {
   /** Visible opening text of the page, whitespace-collapsed. */
