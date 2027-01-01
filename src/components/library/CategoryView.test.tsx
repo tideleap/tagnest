@@ -270,6 +270,15 @@ describe('CategoryView · 全部视图搜索', () => {
 });
 
 describe('CategoryView · 未分类与整理入口', () => {
+  it('「其他」分组有书签时提供就地重新整理入口', () => {
+    const tags = [...CATEGORY_TAGS, tag({ id: 't-other', name: '其他', colorIndex: 4 })];
+    setPlacements({ ...CATEGORIZED_PATHS, b4: ['其他'] }, CATEGORIZED_BOOKMARKS);
+    renderView(CATEGORIZED_BOOKMARKS, tags);
+
+    expect(screen.getByText(/「其他」中还有 1 条书签/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /重新整理其他/ })).toBeInTheDocument();
+  });
+
   it('未分类分组展示整理引导，点击「立即整理」进入分类整理', async () => {
     const user = userEvent.setup();
     // No writeback placements → every bookmark lands in 未分类.

@@ -18,6 +18,10 @@ export function useAutoOrganize() {
       void qc.invalidateQueries({ queryKey: keys.tags });
       void qc.invalidateQueries({ queryKey: keys.stats });
       void qc.invalidateQueries({ queryKey: keys.aiOverview });
+      // Placements/tags moved: the category views read these two feeds.
+      void qc.invalidateQueries({ queryKey: keys.categoryTree });
+      void qc.invalidateQueries({ queryKey: keys.categoryWriteback });
+      void qc.invalidateQueries({ queryKey: keys.aiSuggestionsRoot });
       toast.success(
         '自动整理完成',
         `分类 ${res.report.classified} 条 · 合并重复 ${res.report.duplicatesMerged} 条 · 未分类 ${res.report.uncategorized}`,

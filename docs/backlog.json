@@ -3072,6 +3072,7 @@
       "status": "done",
       "evidence": [
         { "type": "grep", "path": "src/components/library/CategoryView.tsx", "pattern": "bucketBySite" },
+        { "type": "grep", "path": "src/components/library/CategoryView.tsx", "pattern": "重新整理其他" },
         { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "JUNK_FOLDER_KEYS" },
         { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "isCatchAllRoot" },
         { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "keptExisting" },

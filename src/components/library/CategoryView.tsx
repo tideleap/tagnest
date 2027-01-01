@@ -10,6 +10,7 @@ import {
 import { tagColorVars, Button } from '@/components/ui';
 import { cx } from '@/lib/cx';
 import { useCategoryWriteback } from '@/hooks/queries/category';
+import { useAutoOrganize } from '@/hooks/queries/autoOrganize';
 import { displayHost } from '@/lib/url';
 import { siteFolderName } from '@shared/categoryScheme';
 import { NavigationTile } from './NavigationTile';
@@ -131,6 +132,10 @@ export function CategoryView({
   const activeGroup = activeKey === ALL_KEY ? null : (groups.find((g) => g.id === activeKey) ?? null);
   const needle = searchQuery.trim().toLowerCase();
   const goOrganize = () => navigate('/organize?mode=category');
+  const auto = useAutoOrganize();
+  // Show a direct re-organise affordance where the user actually sees 其他.
+  const otherGroup = groups.find((g) => g.name === '其他' && g.id !== UNTAGGED_GROUP_ID);
+  const otherCount = otherGroup ? groupCount(otherGroup) : 0;
 
   if (groups.length === 0) {
     return (
@@ -161,6 +166,23 @@ export function CategoryView({
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-4">
+        {otherCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-line bg-sunken-wash px-3 py-2">
+            <p className="min-w-0 flex-1 text-xs leading-relaxed text-ink-soft">
+              「其他」中还有 {otherCount} 条书签。一键重新整理会按站点与关键词规则重新归类，
+              已有的正确分类不会被降级为其他。
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              iconLeft={<Sparkles size={13} />}
+              loading={auto.isPending}
+              onClick={() => auto.mutate({})}
+            >
+              重新整理其他
+            </Button>
+          </div>
+        )}
         {/* Toolbar: scope title + count + search */}
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-2">
