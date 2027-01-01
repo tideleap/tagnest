@@ -84,7 +84,7 @@
 
 ### 6.4 长尾覆盖扩展（分类准确性）
 
-- 站点规则 165 → **597 条**（百度、微博、抖音、小红书、淘宝/1688、腾讯视频、QQ 音乐、网易邮箱、东方财富、同花顺、智联/前程无忧、脉脉、主流英文站与长尾工具站；新增最长后缀优先的细化规则如 `finance.sina.com.cn`、`work.weixin.qq.com`、`scholar.google.com`）。
+- 站点规则 165 → **607 条**（百度、微博、抖音、小红书、淘宝/1688、腾讯视频、QQ 音乐、网易邮箱、东方财富、同花顺、智联/前程无忧、脉脉、主流英文站与长尾工具站；新增最长后缀优先的细化规则如 `finance.sina.com.cn`、`work.weixin.qq.com`、`scholar.google.com`）。
 - 新增 `HOST_TOKEN_RULES`（11 类领域域名标签线索，短 token 整标签匹配，避免 `mail→ai`、`example→exam` 误命中）与 `EDU_TLD_PATTERN` 教育后缀兜底。
 - 分类优先级：站点规则 → 主题关键词 → 域名线索 → 导入目录 → 教育后缀 → 其他。
 - 新增 `tests/classification-rules.test.ts`（9 用例）：站点表唯一性与域合法性、80 个热门站点全部脱离「其他」、域名线索/TLD 行为、路径清洗拒绝「其他」。
