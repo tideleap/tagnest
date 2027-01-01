@@ -23,6 +23,7 @@ const report: AutoOrganizeReport = {
   syncReady: 129,
   skippedProtected: 0,
   keptExisting: 0,
+  inheritedCount: 0,
   byDomain: { 开发技术: 16, 其他: 6 },
 };
 
@@ -39,9 +40,10 @@ describe('AutoOrganizePanel (v3)', () => {
     expect(mutate).toHaveBeenCalledWith({ force: true });
   });
 
-  it('explains kept-existing and protected counts when non-zero', () => {
-    data = { ok: true, report: { ...report, keptExisting: 12, skippedProtected: 3 } };
+  it('explains kept-existing, inherited and protected counts when non-zero', () => {
+    data = { ok: true, report: { ...report, keptExisting: 12, skippedProtected: 3, inheritedCount: 7 } };
     render(<AutoOrganizePanel />);
+    expect(screen.getByText(/7 条通过同域站点继承脱离「其他」/)).toBeInTheDocument();
     expect(screen.getByText(/12 条沿用原有分类/)).toBeInTheDocument();
     expect(screen.getByText(/3 条位于手工浏览器文件夹/)).toBeInTheDocument();
   });

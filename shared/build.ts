@@ -9,7 +9,7 @@
  * package.json (asserted by tests/build-identity.test.ts); bump the minor
  * for a feature release, the patch for a fix-only release.
  */
-export const APP_VERSION = '1.4.1';
+export const APP_VERSION = '1.4.2';
 
 /**
  * Build marker surfaced by `/api/health` (`build`) AND baked into the
@@ -17,4 +17,4 @@ export const APP_VERSION = '1.4.1';
  * distinguishable: because it is committed ON TOP of the change under test,
  * a live marker proves that change (and everything before it) is live.
  */
-export const BUILD_VERSION = '2027-01-01-auto-organize-v3-1';
+export const BUILD_VERSION = '2027-01-01-auto-organize-v3-2';

@@ -377,6 +377,8 @@ export interface AutoOrganizeReport {
   skippedProtected: number;
   /** Bookmarks whose existing non-其他 classification was kept because rules had no better answer. */
   keptExisting: number;
+  /** Bookmarks rescued from 其他 by inheriting a sibling host / registrable domain. */
+  inheritedCount: number;
   byDomain: Record<string, number>;
 }
 

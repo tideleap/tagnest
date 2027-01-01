@@ -2691,7 +2691,7 @@
         {
           "type": "grep",
           "path": "package.json",
-          "pattern": "\"version\": \"1.4.1\""
+          "pattern": "\"version\": \"1.4.2\""
         }
       ],
       "note": "根因：关于页「版本」是 package.json 里从未变动的 1.0.0，既不能回答线上跑的是哪个版本，也不能回答当前页面加载的是哪个版本。修复：新增 shared/build.ts 作为唯一事实源（APP_VERSION=1.1.0 同步 package.json、BUILD_VERSION=2027-01-01-about-version），vite 定义 __APP_VERSION__/__APP_BUILD__/__APP_COMMIT__ 并烘焙进前端产物，functions/_lib/health.ts 复用同一常量并在 /api/health 新增 version 字段；AboutSection 重排为 应用版本(v1.1.0) / 线上版本(version + build，来自 /api/health) / 本地版本(version + build + 构建提交，来自当前 bundle) / 版本状态(与线上一致 positive；不一致 caution + 刷新页面 + 重新检查；无法确认 neutral)；appHealth staleTime 5min→60s；vitest.ui.config 复用 shared/build 常量；新增 tests/build-identity.test.ts 防止 package.json 与 APP_VERSION 漂移。"
@@ -3093,6 +3093,23 @@
         { "type": "grep", "path": "tests/classification-rules.test.ts", "pattern": "HOST_TOKEN_RULES" }
       ],
       "note": "SITE_DOMAIN_RULES 由 165 扩至 607 条（覆盖百度/微博/抖音/小红书/淘宝/1688/腾讯视频/QQ音乐/网易邮箱/东方财富/同花顺/智联/前程无忧/脉脉/贴吧外的主流中文站与 Notion/Zotero/Tripadvisor 等海外长尾）；新增 HOST_TOKEN_RULES 域名标签启发式（news./map./pay./learn./shop. 等，短 token 必须整标签匹配避免 mail→ai、example→exam 误命中）与 edu 后缀兜底；单测 9 用例，80 个热门站点断言全部脱离「其他」，并校验站点表唯一性与域合法性。"
+    },
+    {
+      "id": "AOV3-7",
+      "title": "「其他」长尾清零 v3.2：983 站点规则、具体度优先域名线索、TLD 后缀兜底、同注册域继承",
+      "source": "用户反馈「刷新了，其他还是偏多，帮我补规则」",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "v3.2 long-tail coverage expansion" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "TLD_DOMAIN_RULES" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "registrableDomain" },
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "inheritedCount" },
+        { "type": "grep", "path": "src/components/organize/AutoOrganizePanel.tsx", "pattern": "同域站点继承" },
+        { "type": "grep", "path": "tests/classification-rules.test.ts", "pattern": "v3.2 long-tail site coverage" },
+        { "type": "grep", "path": "tests/auto-organize-eval.test.ts", "pattern": "inheriting the registrable domain" }
+      ],
+      "note": "站点表 607→983 条（补齐中文主流长尾与海外 SaaS/工具/媒体/航司/银行/招聘等，去重与域合法性校验）；HOST_TOKEN_RULES 扩充并按具体度打分（整标签 > 子串、长 token > 短 token，排除 TLD 段避免抢 matchTldRule）；TLD_DOMAIN_RULES 覆盖 .dev/.ai/.shop/.gov/.blog/.design/.travel/.cloud/.app/.io 等 14 类后缀兜底；organizeBookmarks 新增 foldHost 与 eTLD+1 同域继承（仅对 catch-all/无主分类书签生效，绝不覆盖已有正确分类），报告 inheritedCount 并在面板与 toast 展示。测试：规则表 13 用例含 100+ 长尾站点、TLD、注册域，端到端新增同域继承用例。"
     }
   ]
 }

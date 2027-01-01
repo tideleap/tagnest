@@ -70,6 +70,9 @@ function ReportSummary({ report }: { report: AutoOrganizeReport }) {
     { label: '可同步', value: String(report.syncReady) },
   ];
   const notes: string[] = [];
+  if (report.inheritedCount > 0) {
+    notes.push(`${report.inheritedCount} 条通过同域站点继承脱离「其他」`);
+  }
   if (report.keptExisting > 0) {
     notes.push(`${report.keptExisting} 条沿用原有分类（规则无更优结果，不会降级为其他）`);
   }

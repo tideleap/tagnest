@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 133 条（其中 2 条为跨文档别名），独立需求 131 项：✅ done 125 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
+> 登记 134 条（其中 2 条为跨文档别名），独立需求 132 项：✅ done 126 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -257,6 +257,7 @@ npm run backlog:write   # 重新生成下方状态表
 | `AOV3-4` | 一键自动整理 UI、导入报告提示与 8 项量化验收（真实 SQLite 端到端评测） | P1 | ✅ done | 6/6 | tests/_support/sqliteD1.ts 用 node:sqlite 执行全部 32 个真实迁移；145 条仿真凌乱书签（含 16 条近重复、成人隔离、杂乱导入目录、中英混杂与长尾域名）端到端评测：覆盖率 100%、uncategorized=0、其他 4.76%、站点一致性 0 违规、重复率 0%、深度 ≤2 且无单书签站点文件夹、主题标签覆盖 95.2%、writeback/sync-pull 100% 一致、二次整理与二次浏览器计划零操作；带标签准确率 129/129。 |
 | `AOV3-5` | 「其他」残留治理：领域根书签按站点分段、其他/未分类不再作为受保护浏览器分类、规则无解时沿用既有分类 | P0 | ✅ done | 6/6 | 三处真实成因：(1) CategoryView 把领域根下的书签（扁平化的单书签站点）统一渲染成「其他」小节，改为按站点 bucketBySite 分段；(2) 旧版写回的「其他」浏览器文件夹被 sync-push 接受为受保护 browser_folder，且 auto-organize 跳过所有 browser_folder，导致永远停在「其他」——现将 其他/其它/other 列入垃圾目录、auto-organize 对落在 其他/未分类 的 browser_folder 不再保护（仅在非其他受控分类时才保护），normalizeBrowserCategoryPath 亦拒绝 其他 顶级路径；(3) 规则无信号（source=default）且书签已有非其他分类时沿用原分类（keptExisting），避免确定性整理把既有正确分类降级为其他，面板同步展示 其他/保留/受保护 数量。 |
 | `AOV3-6` | 长尾站点覆盖扩展：607 站点规则、域名线索启发式、教育后缀兜底与热门站回归测试 | P0 | ✅ done | 4/4 | SITE_DOMAIN_RULES 由 165 扩至 607 条（覆盖百度/微博/抖音/小红书/淘宝/1688/腾讯视频/QQ音乐/网易邮箱/东方财富/同花顺/智联/前程无忧/脉脉/贴吧外的主流中文站与 Notion/Zotero/Tripadvisor 等海外长尾）；新增 HOST_TOKEN_RULES 域名标签启发式（news./map./pay./learn./shop. 等，短 token 必须整标签匹配避免 mail→ai、example→exam 误命中）与 edu 后缀兜底；单测 9 用例，80 个热门站点断言全部脱离「其他」，并校验站点表唯一性与域合法性。 |
+| `AOV3-7` | 「其他」长尾清零 v3.2：983 站点规则、具体度优先域名线索、TLD 后缀兜底、同注册域继承 | P0 | ✅ done | 7/7 | 站点表 607→983 条（补齐中文主流长尾与海外 SaaS/工具/媒体/航司/银行/招聘等，去重与域合法性校验）；HOST_TOKEN_RULES 扩充并按具体度打分（整标签 > 子串、长 token > 短 token，排除 TLD 段避免抢 matchTldRule）；TLD_DOMAIN_RULES 覆盖 .dev/.ai/.shop/.gov/.blog/.design/.travel/.cloud/.app/.io 等 14 类后缀兜底；organizeBookmarks 新增 foldHost 与 eTLD+1 同域继承（仅对 catch-all/无主分类书签生效，绝不覆盖已有正确分类），报告 inheritedCount 并在面板与 toast 展示。测试：规则表 13 用例含 100+ 长尾站点、TLD、注册域，端到端新增同域继承用例。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

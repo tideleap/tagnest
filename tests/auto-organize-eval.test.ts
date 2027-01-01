@@ -475,4 +475,34 @@ describe('Auto-Organize v3 — end-to-end acceptance (≥100 messy bookmarks)', 
     ]);
     expect(normalizeBrowserCategoryPath(['前端', '开发技术'])).toEqual(['开发技术']);
   });
+
+  it('rescues unclassified sibling hosts by inheriting the registrable domain', async () => {
+    const rows = [
+      ['inh_base', 'https://mytool.example/', 'Python 教程'],
+      ['inh_docs', 'https://a.mytool.example/', 'mytool'],
+      ['inh_blog', 'https://b.mytool.example/', 'mytool'],
+    ] as const;
+    for (const [id, url, title] of rows) {
+      db.exec(
+        `INSERT INTO bookmarks (id, user_id, url, url_key, title, is_private, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, '2026-12-30T08:00:00Z', '2026-12-30T08:00:00Z')`,
+        id, USER, url, urlKey(url), title,
+      );
+    }
+    const report = await organizeBookmarks(env, USER);
+    expect(report.inheritedCount).toBeGreaterThanOrEqual(2);
+    const roots = await db
+      .prepare(
+        `SELECT bpc.bookmark_id, COALESCE(p.name, t.name) AS root
+           FROM bookmark_primary_category bpc
+           JOIN tags t ON t.id = bpc.tag_id
+           LEFT JOIN tags p ON p.id = t.parent_id
+          WHERE bpc.bookmark_id IN ('inh_base', 'inh_docs', 'inh_blog')`,
+      )
+      .all<{ bookmark_id: string; root: string }>();
+    const byId = new Map(roots.results.map((r) => [r.bookmark_id, r.root]));
+    expect(byId.get('inh_base')).toBe('开发技术');
+    expect(byId.get('inh_docs')).toBe('开发技术');
+    expect(byId.get('inh_blog')).toBe('开发技术');
+  });
 });

@@ -24,7 +24,7 @@ export function useAutoOrganize() {
       void qc.invalidateQueries({ queryKey: keys.aiSuggestionsRoot });
       toast.success(
         '自动整理完成',
-        `分类 ${res.report.classified} 条 · 合并重复 ${res.report.duplicatesMerged} 条 · 未分类 ${res.report.uncategorized}`,
+        `分类 ${res.report.classified} 条 · 其他 ${res.report.otherCount} 条 · 合并重复 ${res.report.duplicatesMerged} 条 · 未分类 ${res.report.uncategorized}`,
       );
     },
     onError: (e: Error) => toast.error('自动整理失败', e.message),

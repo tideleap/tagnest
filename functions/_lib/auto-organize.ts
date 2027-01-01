@@ -16,6 +16,7 @@ import { siteFolderName } from '../../shared/categoryScheme';
 import {
   classifyBookmarkDeterministic,
   planHierarchy,
+  registrableDomain,
   type DeterministicClassification,
 } from '../../shared/classificationRules';
 import { canonicalDomain, UNCATEGORIZED_NAME } from '../../shared/categoryScheme';
@@ -220,6 +221,54 @@ export async function organizeBookmarks(
       const site = siteFolderName(row.url);
       if (site && relevantSites.has(site)) classifyRow(row);
     }
+  }
+
+  // 3b. Same-host / registrable-domain inheritance. Long-tail sibling hosts
+  //     with no title or keyword signal inherit the domain established by
+  //     other bookmarks on the same site (e.g. docs.example.com → example.com).
+  //     Only catch-all / unplaced bookmarks are eligible, so a meaningful
+  //     manual or AI placement is never overwritten.
+  const SOURCE_RANK: Record<string, number> = {
+    site: 6, keyword: 5, host: 4, folder: 3, tld: 2, inherited: 1, default: 0,
+  };
+  type DomainHint = { domain: string; confidence: number; source: string };
+  const byFoldHost = new Map<string, DomainHint>();
+  const byRegDomain = new Map<string, DomainHint>();
+  const offer = (key: string | null, table: Map<string, DomainHint>, c: DeterministicClassification) => {
+    if (!key || c.source === 'default' || c.domain === '其他') return;
+    const prev = table.get(key);
+    if (!prev || (SOURCE_RANK[c.source] ?? 0) > (SOURCE_RANK[prev.source] ?? 0)) {
+      table.set(key, { domain: c.domain, confidence: c.confidence, source: c.source });
+    }
+  };
+  const hostOf = (url: string): string | null => {
+    try { return new URL(url).hostname; } catch { return null; }
+  };
+  for (const row of allLive) {
+    const c = classified.get(row.id);
+    const host = hostOf(row.url);
+    if (!c || !host) continue;
+    offer(foldHost(host), byFoldHost, c);
+    offer(registrableDomain(host), byRegDomain, c);
+  }
+  let inheritedCount = 0;
+  for (const row of inScope) {
+    const c = classified.get(row.id);
+    if (!c || c.source !== 'default') continue;
+    if (!isCatchAllRoot(currentRootOf(placementByBookmark.get(row.id)))) continue;
+    const host = hostOf(row.url);
+    if (!host) continue;
+    const reg = registrableDomain(host);
+    const hint = byFoldHost.get(foldHost(host)) ?? (reg ? byRegDomain.get(reg) : undefined);
+    if (!hint) continue;
+    classified.set(row.id, {
+      ...c,
+      domain: hint.domain,
+      confidence: hint.confidence,
+      source: 'inherited',
+      reason: `同域继承：${hint.domain}`,
+    });
+    inheritedCount += 1;
   }
 
   let skippedProtected = 0;
@@ -429,6 +478,7 @@ export async function organizeBookmarks(
     syncReady,
     skippedProtected,
     keptExisting,
+    inheritedCount,
     byDomain,
   };
 }
