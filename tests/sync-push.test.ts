@@ -243,7 +243,15 @@ describe('POST /api/bookmarks/sync-push — categoryPath (C4-3)', () => {
     expect(fb.domain).toBe('a.com');
   });
 
-  it('overwrites a prior placement when the folder moves', async () => {
+  it('overwrites a prior placement when the folder moves between existing user roots', async () => {
+    // Auto-Organize v3: custom top-level roots are honoured only once they
+    // already exist in the user's category tree (junk browser folders are not).
+    for (const name of ['旧分类', '新分类']) {
+      db.tags.push({
+        id: `t_${name}`, user_id: USER, name, color_index: 0,
+        parent_id: null, sort_order: 0, is_private: 0, created_at: '2024-01-01T00:00:00Z',
+      });
+    }
     await pushChanges(
       postCtx(env, USER, [
         { op: 'upsert', url: 'https://a.com/x', title: 'A', categoryPath: ['旧分类'] },
@@ -260,6 +268,21 @@ describe('POST /api/bookmarks/sync-push — categoryPath (C4-3)', () => {
     expect(placements).toHaveLength(1);
     const newLeaf = db.tags.find((t) => t.user_id === USER && t.name === '新分类');
     expect(placements[0].tag_id).toBe(newLeaf!.id);
+  });
+
+  it('rejects junk browser folders instead of creating protected placements (v3)', async () => {
+    await pushChanges(
+      postCtx(env, USER, [
+        {
+          op: 'upsert',
+          url: 'https://a.com/x',
+          title: 'A',
+          categoryPath: ['Bookmarks bar', '临时', '未命名'],
+        },
+      ]),
+    );
+    expect(db.bookmark_primary_category).toHaveLength(0);
+    expect(db.tags.filter((t) => t.name === '临时' || t.name === '未命名')).toHaveLength(0);
   });
 
   it('leaves placement untouched when categoryPath is absent or null', async () => {

@@ -5,6 +5,7 @@ import { createLogger } from '../../_lib/logger';
 import { newId, nowIso } from '../../_lib/ids';
 import { ensureTags, queryInChunks } from '../../_lib/db';
 import { applyRulesForBookmarks } from '../../_lib/rules';
+import { organizeBookmarks, type AutoOrganizeReport } from '../../_lib/auto-organize';
 import type { ParsedItem } from '../../_lib/import-parsers';
 import { planImportRow } from '../../_lib/import-plan';
 import { faviconFor, titleFallback, urlKey } from '../../_lib/urlkey';
@@ -32,6 +33,8 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
     foldersAsTags?: boolean;
     skipDuplicates?: boolean;
     extraTagNames?: string[];
+    /** Auto-Organize v3: dedupe, classify and write browser-ready folders (default true). */
+    autoOrganize?: boolean;
   }>(ctx.request);
 
   const token = String(body.token ?? '');
@@ -127,6 +130,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
       let imported = 0;
       let skipped = 0;
       let failed = 0;
+      const importedIds: string[] = [];
 
       const tagLink = (bookmarkId: string, tagId: string) =>
         ctx.env.DB.prepare(
@@ -211,6 +215,7 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
             // code incremented `imported` at plan time, so a failed batch (or
             // a replay) reported rows that were never written.
             imported += rows.reduce((n, r) => n + (r.isNew ? 1 : 0), 0);
+            importedIds.push(...rows.filter((r) => r.isNew).map((r) => r.bookmarkId));
           } catch (e) {
             // A batch can still be rejected by something outside our control —
             // most plausibly a URL saved from the extension while the import
@@ -223,7 +228,10 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
             for (const row of rows) {
               try {
                 await runBatched(ctx.env.DB, row.statements);
-                if (row.isNew) imported += 1;
+                if (row.isNew) {
+                  imported += 1;
+                  importedIds.push(row.bookmarkId);
+                }
               } catch (rowError) {
                 log.error('import.row_failed', {
                   userId,
@@ -256,12 +264,28 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
         controller.enqueue(encoder.encode(progress(done, skipped, failed)));
       }
 
+      // Auto-Organize v3: classify, dedupe and materialise browser-ready
+      // folders right after import. Best-effort: a cleanup failure must never
+      // fail the import itself — the user can always trigger /api/organize/auto.
+      let autoOrganize: AutoOrganizeReport | null = null;
+      if (body.autoOrganize !== false && importedIds.length > 0) {
+        try {
+          autoOrganize = await organizeBookmarks(ctx.env, userId, { ids: importedIds });
+        } catch (e) {
+          log.error('import.auto_organize_failed', {
+            userId,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+
       const result = {
         type: 'result',
         imported: Math.max(imported, 0),
         skipped,
         failed: Math.max(failed, 0),
         tagsCreated: Math.max(after - before, 0),
+        ...(autoOrganize ? { autoOrganize } : {}),
       };
       controller.enqueue(encoder.encode(`${JSON.stringify(result)}\n`));
       controller.close();

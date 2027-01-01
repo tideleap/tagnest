@@ -19,6 +19,11 @@ const CASES = [
   'not a url',
   'javascript:alert(1)',
   'file:///etc/passwd',
+  // Auto-Organize v3: mobile/AMP host folding, index/AMP suffixes, share params
+  'https://m.react.dev/learn/index.html?utm_source=chrome&share_id=xyz',
+  'https://mobile.example.com/post/index.php?from_wx=1&isappinstalled=0&p=2',
+  'https://amp.example.org/article/amp?_ga=1.2&ref_url=news',
+  'https://www.react.dev/learn?share_token=abc&utm_campaign=push',
 ];
 
 describe('urlKey parity (extension JS vs server TS)', () => {

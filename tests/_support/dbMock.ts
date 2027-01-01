@@ -896,6 +896,14 @@ export class MockDb {
       return [];
     }
 
+    // --- tags: sync-push allowed existing root names (v3) ------------
+    if (u.startsWith('SELECT NAME FROM TAGS WHERE USER_ID = ? AND PARENT_ID IS NULL')) {
+      const userId = params[0] as string;
+      return this.tags
+        .filter((t) => t.user_id === userId && (t.parent_id ?? null) === null)
+        .map((t) => ({ name: t.name }));
+    }
+
     // --- tags: governance (merge ownership check, bulk ops) ----------
     if (u.startsWith('SELECT ID, NAME FROM TAGS WHERE USER_ID = ? AND ID IN')) {
       const userId = params[0] as string;

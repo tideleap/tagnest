@@ -31,6 +31,12 @@ const TRACKING_PARAMS = new Set([
   'igshid',
   'yclid',
   'vero_id',
+  'share_id',
+  'share_token',
+  'from_wx',
+  'isappinstalled',
+  '_ga',
+  'ref_url',
 ]);
 
 /**
@@ -63,7 +69,9 @@ export function urlKey(input) {
   const url = parseUrl(input);
   if (!url) return String(input ?? '').trim().toLowerCase();
 
-  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const host = url.hostname
+    .toLowerCase()
+    .replace(/^(www\.|m\.|mobile\.|amp\.)+/, '');
 
   const params = new URLSearchParams();
   for (const [key, value] of url.searchParams) {
@@ -73,7 +81,9 @@ export function urlKey(input) {
   params.sort();
 
   const query = params.toString();
-  const path = url.pathname.replace(/\/+$/, '');
+  const path = url.pathname
+    .replace(/\/+$/, '')
+    .replace(/\/(index\.(html?|php|aspx?)|amp)$/i, '');
 
   return `${host}${path}${query ? `?${query}` : ''}`;
 }

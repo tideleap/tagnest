@@ -30,6 +30,12 @@ const TRACKING_PARAMS = new Set([
   'igshid',
   'yclid',
   'vero_id',
+  'share_id',
+  'share_token',
+  'from_wx',
+  'isappinstalled',
+  '_ga',
+  'ref_url',
 ]);
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
@@ -55,6 +61,11 @@ export function parseUrl(input: string): URL | null {
   return url;
 }
 
+/** Folds www/m/mobile/amp subdomain prefixes onto the canonical host. */
+export function foldHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^(www\.|m\.|mobile\.|amp\.)+/, '');
+}
+
 /**
  * Duplicate-detection key. Deliberately lossy — it is never displayed and
  * never navigated to, only compared.
@@ -63,7 +74,10 @@ export function urlKey(input: string): string {
   const url = parseUrl(input);
   if (!url) return input.trim().toLowerCase();
 
-  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  // Auto-Organize v3: also fold mobile/AMP host variants onto the canonical
+  // host, and drop index/AMP path suffixes — the same page shared from a phone
+  // or a search result used to survive as a separate bookmark.
+  const host = foldHost(url.hostname);
 
   const params = new URLSearchParams();
   for (const [key, value] of url.searchParams) {
@@ -73,7 +87,9 @@ export function urlKey(input: string): string {
   params.sort(); // Parameter order is not semantically meaningful.
 
   const query = params.toString();
-  const path = url.pathname.replace(/\/+$/, '');
+  const path = url.pathname
+    .replace(/\/+$/, '')
+    .replace(/\/(index\.(html?|php|aspx?)|amp)$/i, '');
 
   // Scheme is excluded on purpose: http:// and https:// of the same page are
   // the same bookmark as far as a human is concerned.

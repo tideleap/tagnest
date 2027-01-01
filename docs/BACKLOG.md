@@ -120,7 +120,7 @@ npm run backlog:write   # 重新生成下方状态表
 <!-- BEGIN:BACKLOG-TABLE -->
 
 > 自动生成于 `npm run backlog:write`，请勿手动编辑本区块。
-> 登记 127 条（其中 2 条为跨文档别名），独立需求 125 项：✅ done 119 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
+> 登记 131 条（其中 2 条为跨文档别名），独立需求 129 项：✅ done 123 ／ ➖ superseded 4 ／ ⏸ blocked-external 2
 
 | 编号 | 需求 | 优先级 | 状态 | 证据 | 备注 |
 | --- | --- | --- | --- | --- | --- |
@@ -251,6 +251,10 @@ npm run backlog:write   # 重新生成下方状态表
 | `FE-12` | 全库重分类正文桥接：content_text 作 pageExcerpt 输入 + 分类轨道「抓取缺失正文」向导 | P1 | ✅ done | 4/4 | loadBookmarkInputs SELECT 加 content_text，非空白时折叠为 pageExcerpt（EXCERPT_CHARS=500 截断）——方案A 弃实时抓正文后这是分类两轨唯一的内容输入来源；RunPanel 分类轨道新增「正文增强」区块，BACKFILL_BATCH=20/BACKFILL_MAX_ROUNDS=50 循环调用 /bookmarks/content/backfill 直至 remaining=0；useBackfillContent hook；tests/bookmark-inputs-content.test.ts 3 用例（折叠/缺失/截断）。target=all + kind=categorize 的全库 job 复用既有调度。 |
 | `FE-13` | 分类可解释性与一键纠正：改判路径写 'modified' 反馈 + 建议行同步 + 只看待定过滤 | P1 | ✅ done | 5/5 | decideCategorySuggestions 加 opts.overridePath：split '>'/trim/≤3 段，单条 id 生效，placement 用新路径、feedback 记 'modified'、tag_suggestions.tag_name 同步为用户实际选择（"keep the record honest"）；apply 端点校验多 id + overridePath 返回 400；SuggestionReview 分类行新增改判控件（Pencil 打开行内路径输入，Enter/确认触发 accept+overridePath），三个分组视图全接线；工具栏「只看待定」开关（confidence < SAFE_THRESHOLD=0.8，即安全应用覆盖不到的行）；category-store 3 用例 + category-api 2 用例。 |
 | `FE-14` | 标签治理：scheduled tag_governance 周巡检（合并/清理摘要）+ ensureTags 导入期别名归一 | P1 | ✅ done | 4/4 | ensureTags（manual/import/sync-push/feed 唯一写入口）对未命中名称增加别名遍历：SELECT tags WHERE aliases IS NOT NULL，normalizeKey（大小写/全角/分隔符/复数）匹配 name+aliases，命中折叠到既有标签，失败 best-effort 降级为纯名称匹配；scheduler 新增 tag_governance kind（7 天周期）：按用户扫描 tags 用量，归一化键冲突聚合为合并候选、0 关联标签为清理候选，摘要（merges/unused 各截 20）写 scheduled_jobs.detail 台账；tests/tag-alias-resolution.test.ts 8 用例（parseTagAliases 6 + ensureTags 别名 4 + 巡检 2）。 |
+| `AOV3-1` | 确定性分类规则层：站点规则 > 关键词规则 > 导入目录 > 其他，主题标签与浅层级计划 | P0 | ✅ done | 6/6 | 新增框架无关共享规则层：160+ 站点规则保证同 host 唯一领域；12 领域双语加权关键词打分与可解释 reason；40+ 受控主题标签每项 ≤3；planHierarchy 仅当 (domain, site) ≥2 且站点名不跨领域同名时生成二级文件夹（规避 tags.user_id+name 全局唯一索引导致的跨领域改挂），深度恒 ≤2，扁平站点保留 站点:XXX 标签。 |
+| `AOV3-2` | 自动整理服务、一键接口与导入即整理：近重复合并、主分类落库、updated_at 同步触发 | P0 | ✅ done | 6/6 | organizeBookmarks 单遍按 created_at 扫描，urlKey + 折叠 host 的 host|规范化标题近重复合并（合并标签/主分类并 soft-delete，sync-pull 传播删除）；写 accepted bookmark_primary_category(source='auto') 并 bump updated_at；插入即整理默认开启并输出报告；修复 PRIVATE_BOOKMARK_CLAUSE 缺 b 别名的真实 SQL 缺陷（真实 SQLite D1 适配层暴露，pattern mock 曾掩盖）。 |
+| `AOV3-3` | 浏览器同步一致性与杂乱目录防护：sync-push 路径清洗、urlKey 双端 parity、writeback 同源 | P0 | ✅ done | 5/5 | sync-push 仅允许受控领域、成人隔离桶或用户既有合法根分类，拒绝书签栏 wrapper/AI session/未分类/临时/未命名等杂乱目录，避免云端分类树被污染并永久豁免自动整理；urlKey 服务端与扩展严格 parity（新增 mobile/AMP host、index/AMP 路径与 share_id/from_wx/_ga 等跟踪参数）；sync-pull 与 /api/category/tree?format=writeback 共享 tags.parent_id 派生路径，100% 一致。 |
+| `AOV3-4` | 一键自动整理 UI、导入报告提示与 8 项量化验收（真实 SQLite 端到端评测） | P1 | ✅ done | 6/6 | tests/_support/sqliteD1.ts 用 node:sqlite 执行全部 32 个真实迁移；145 条仿真凌乱书签（含 16 条近重复、成人隔离、杂乱导入目录、中英混杂与长尾域名）端到端评测：覆盖率 100%、uncategorized=0、其他 4.76%、站点一致性 0 违规、重复率 0%、深度 ≤2 且无单书签站点文件夹、主题标签覆盖 95.2%、writeback/sync-pull 100% 一致、二次整理与二次浏览器计划零操作；带标签准确率 129/129。 |
 
 **当前执行队列**：空 —— 所有需求已进入终态。
 

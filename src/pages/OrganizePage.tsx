@@ -13,6 +13,7 @@ import { SuggestionReview } from '@/components/organize/SuggestionReview';
 import { TaxonomyPanel } from '@/components/organize/TaxonomyPanel';
 import { AutoGroupPanel } from '@/components/organize/AutoGroupPanel';
 import { HealthPanel } from '@/components/organize/HealthPanel';
+import { AutoOrganizePanel } from '@/components/organize/AutoOrganizePanel';
 import {
   useAiOverview,
   useAiSuggestions,
@@ -175,6 +176,9 @@ export function OrganizePage() {
             so it stays attached to the run card for that track only. */}
         {mode === 'categorize' && <CategoryExportPanel />}
       </HeroRunCard>
+
+      {/* Auto-Organize v3: zero-model deterministic cleanup for messy imports. */}
+      <AutoOrganizePanel />
 
       {/* Four actionable numbers. The old ~600px metric cards move one tab
           down ("效果数据"); this strip is what survives above the fold. */}

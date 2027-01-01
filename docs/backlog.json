@@ -2691,7 +2691,7 @@
         {
           "type": "grep",
           "path": "package.json",
-          "pattern": "\"version\": \"1.3.0\""
+          "pattern": "\"version\": \"1.4.0\""
         }
       ],
       "note": "根因：关于页「版本」是 package.json 里从未变动的 1.0.0，既不能回答线上跑的是哪个版本，也不能回答当前页面加载的是哪个版本。修复：新增 shared/build.ts 作为唯一事实源（APP_VERSION=1.1.0 同步 package.json、BUILD_VERSION=2027-01-01-about-version），vite 定义 __APP_VERSION__/__APP_BUILD__/__APP_COMMIT__ 并烘焙进前端产物，functions/_lib/health.ts 复用同一常量并在 /api/health 新增 version 字段；AboutSection 重排为 应用版本(v1.1.0) / 线上版本(version + build，来自 /api/health) / 本地版本(version + build + 构建提交，来自当前 bundle) / 版本状态(与线上一致 positive；不一致 caution + 刷新页面 + 重新检查；无法确认 neutral)；appHealth staleTime 5min→60s；vitest.ui.config 复用 shared/build 常量；新增 tests/build-identity.test.ts 防止 package.json 与 APP_VERSION 漂移。"
@@ -3000,6 +3000,69 @@
         { "type": "grep", "path": "tests/tag-alias-resolution.test.ts", "pattern": "tag_governance" }
       ],
       "note": "ensureTags（manual/import/sync-push/feed 唯一写入口）对未命中名称增加别名遍历：SELECT tags WHERE aliases IS NOT NULL，normalizeKey（大小写/全角/分隔符/复数）匹配 name+aliases，命中折叠到既有标签，失败 best-effort 降级为纯名称匹配；scheduler 新增 tag_governance kind（7 天周期）：按用户扫描 tags 用量，归一化键冲突聚合为合并候选、0 关联标签为清理候选，摘要（merges/unused 各截 20）写 scheduled_jobs.detail 台账；tests/tag-alias-resolution.test.ts 8 用例（parseTagAliases 6 + ensureTags 别名 4 + 巡检 2）。"
+    },
+    {
+      "id": "AOV3-1",
+      "title": "确定性分类规则层：站点规则 > 关键词规则 > 导入目录 > 其他，主题标签与浅层级计划",
+      "source": "自动整理 v3 任务 #17/#18（docs/AUTO-ORGANIZE-V3.md）",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "SITE_DOMAIN_RULES" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "TOPIC_KEYWORD_RULES" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "TOPIC_TAG_RULES" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "export function planHierarchy" },
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "crossDomainSiteLabels" },
+        { "type": "grep", "path": "tests/auto-organize-eval.test.ts", "pattern": "eight quantified acceptance metrics" }
+      ],
+      "note": "新增框架无关共享规则层：160+ 站点规则保证同 host 唯一领域；12 领域双语加权关键词打分与可解释 reason；40+ 受控主题标签每项 ≤3；planHierarchy 仅当 (domain, site) ≥2 且站点名不跨领域同名时生成二级文件夹（规避 tags.user_id+name 全局唯一索引导致的跨领域改挂），深度恒 ≤2，扁平站点保留 站点:XXX 标签。"
+    },
+    {
+      "id": "AOV3-2",
+      "title": "自动整理服务、一键接口与导入即整理：近重复合并、主分类落库、updated_at 同步触发",
+      "source": "自动整理 v3 任务 #18",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "export async function organizeBookmarks" },
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "nearDuplicateKey" },
+        { "type": "grep", "path": "functions/_lib/auto-organize.ts", "pattern": "hostDomains" },
+        { "type": "grep", "path": "functions/api/organize/auto.ts", "pattern": "organizeBookmarks" },
+        { "type": "grep", "path": "functions/api/import/commit.ts", "pattern": "autoOrganize !== false" },
+        { "type": "grep", "path": "functions/_lib/urlkey.ts", "pattern": "export function foldHost" }
+      ],
+      "note": "organizeBookmarks 单遍按 created_at 扫描，urlKey + 折叠 host 的 host|规范化标题近重复合并（合并标签/主分类并 soft-delete，sync-pull 传播删除）；写 accepted bookmark_primary_category(source='auto') 并 bump updated_at；插入即整理默认开启并输出报告；修复 PRIVATE_BOOKMARK_CLAUSE 缺 b 别名的真实 SQL 缺陷（真实 SQLite D1 适配层暴露，pattern mock 曾掩盖）。"
+    },
+    {
+      "id": "AOV3-3",
+      "title": "浏览器同步一致性与杂乱目录防护：sync-push 路径清洗、urlKey 双端 parity、writeback 同源",
+      "source": "自动整理 v3 任务 #19",
+      "priority": "P0",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "shared/classificationRules.ts", "pattern": "export function normalizeBrowserCategoryPath" },
+        { "type": "grep", "path": "functions/api/bookmarks/sync-push.ts", "pattern": "allowedTopLevel" },
+        { "type": "grep", "path": "extension/bg/sync-diff.js", "pattern": "share_id" },
+        { "type": "grep", "path": "tests/sync-diff.test.ts", "pattern": "m.react.dev" },
+        { "type": "grep", "path": "tests/sync-push.test.ts", "pattern": "rejects junk browser folders" }
+      ],
+      "note": "sync-push 仅允许受控领域、成人隔离桶或用户既有合法根分类，拒绝书签栏 wrapper/AI session/未分类/临时/未命名等杂乱目录，避免云端分类树被污染并永久豁免自动整理；urlKey 服务端与扩展严格 parity（新增 mobile/AMP host、index/AMP 路径与 share_id/from_wx/_ga 等跟踪参数）；sync-pull 与 /api/category/tree?format=writeback 共享 tags.parent_id 派生路径，100% 一致。"
+    },
+    {
+      "id": "AOV3-4",
+      "title": "一键自动整理 UI、导入报告提示与 8 项量化验收（真实 SQLite 端到端评测）",
+      "source": "自动整理 v3 任务 #19/#20",
+      "priority": "P1",
+      "status": "done",
+      "evidence": [
+        { "type": "grep", "path": "src/components/organize/AutoOrganizePanel.tsx", "pattern": "立即整理并同步" },
+        { "type": "grep", "path": "src/hooks/queries/autoOrganize.ts", "pattern": "useAutoOrganize" },
+        { "type": "grep", "path": "src/hooks/queries/stats.ts", "pattern": "autoHint" },
+        { "type": "grep", "path": "tests/_support/sqliteD1.ts", "pattern": "class SqliteD1" },
+        { "type": "grep", "path": "tests/_support/autoOrganizeFixture.ts", "pattern": "export function messyBookmarks" },
+        { "type": "grep", "path": "src/components/organize/AutoOrganizePanel.test.tsx", "pattern": "AutoOrganizePanel" }
+      ],
+      "note": "tests/_support/sqliteD1.ts 用 node:sqlite 执行全部 32 个真实迁移；145 条仿真凌乱书签（含 16 条近重复、成人隔离、杂乱导入目录、中英混杂与长尾域名）端到端评测：覆盖率 100%、uncategorized=0、其他 4.76%、站点一致性 0 违规、重复率 0%、深度 ≤2 且无单书签站点文件夹、主题标签覆盖 95.2%、writeback/sync-pull 100% 一致、二次整理与二次浏览器计划零操作；带标签准确率 129/129。"
     }
   ]
 }

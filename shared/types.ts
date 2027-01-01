@@ -356,6 +356,28 @@ export interface ImportPreview {
   newCount: number;
 }
 
+/** Auto-Organize v3 options and report (shared across API and UI). */
+export interface AutoOrganizeOptions {
+  ids?: string[];
+  force?: boolean;
+  dedupe?: boolean;
+}
+
+export interface AutoOrganizeReport {
+  scanned: number;
+  classified: number;
+  uncategorized: number;
+  otherCount: number;
+  duplicatesMerged: number;
+  foldersCreated: number;
+  tagsAdded: number;
+  placementsWritten: number;
+  siteConsistencyViolations: number;
+  syncReady: number;
+  skippedProtected: number;
+  byDomain: Record<string, number>;
+}
+
 export interface ImportCommit {
   token: string;
   /** Turn Netscape folder structure into tags. */
@@ -363,6 +385,8 @@ export interface ImportCommit {
   skipDuplicates: boolean;
   /** Extra tags applied to every imported bookmark. */
   extraTagNames?: string[];
+  /** Auto-Organize v3: dedupe, classify and write browser-ready folders (default true). */
+  autoOrganize?: boolean;
 }
 
 export interface ImportResult {
@@ -370,6 +394,8 @@ export interface ImportResult {
   skipped: number;
   failed: number;
   tagsCreated: number;
+  /** Auto-Organize v3 report attached to the final NDJSON result row. */
+  autoOrganize?: AutoOrganizeReport | null;
 }
 
 export interface Stats {

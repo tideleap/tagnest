@@ -37,6 +37,7 @@ vi.mock('@/components/organize/HealthPanel', () => ({ HealthPanel: () => null })
 vi.mock('@/components/organize/CategoryExportPanel', () => ({
   CategoryExportPanel: () => null,
 }));
+vi.mock('@/components/organize/AutoOrganizePanel', () => ({ AutoOrganizePanel: () => null }));
 
 const startMock = vi.fn().mockResolvedValue(null);
 

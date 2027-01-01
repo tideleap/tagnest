@@ -7,6 +7,7 @@ import { applyRulesForBookmarks } from '../../_lib/rules';
 import { canonicalUrl, hostOf, titleFallback, urlKey } from '../../_lib/urlkey';
 import { ensureCategoryPath } from '../../_lib/ai/store';
 import { recordFeedback } from '../../_lib/ai/feedback';
+import { isJunkFolderName, normalizeBrowserCategoryPath } from '../../../shared/classificationRules';
 
 /**
  * Batch push of local browser-extension changes into TagNest (the hub of the
@@ -83,6 +84,20 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
   if (body.changes.length > MAX_CHANGES) {
     throw badRequest(`单次同步变更不能超过 ${MAX_CHANGES} 条`, { changes: 'too many' });
   }
+
+  // Auto-Organize v3: a browser path may keep a user's *existing* legitimate
+  // top-level folder, but junk browser folders must never be promoted into
+  // protected placements. Load the user's current root names once per request.
+  const rootRows = await ctx.env.DB.prepare(
+    `SELECT name FROM tags WHERE user_id = ? AND parent_id IS NULL`,
+  )
+    .bind(userId)
+    .all<{ name: string }>();
+  const allowedTopLevel = new Set(
+    rootRows.results
+      .map((r) => String(r.name ?? '').trim().toLowerCase())
+      .filter((name) => name.length > 0 && !isJunkFolderName(name)),
+  );
 
   const errors: PushError[] = [];
   let applied = 0;
@@ -247,11 +262,14 @@ export const onRequestPost: PagesFunction<Env, string, RequestData> = async (ctx
       }
 
       // --- primary category placement (C4-3) ----------------------------
-      // Resolve/create the folder chain, write the single placement with
-      // source='browser_folder', record a feedback event, and bump updated_at
-      // so the move propagates to the user's other browsers (C5-2).
-      if (categoryPath !== null) {
-        await applyBrowserFolderPlacement(ctx.env, userId, bookmarkId, url, title, categoryPath);
+      // Auto-Organize v3: normalise the browser's folder path before it is
+      // allowed to become a protected `browser_folder` placement. Wrapper
+      // folders ("书签栏"), alias domains, >2-level tails and catch-all
+      // buckets are stripped/collapsed so a messy browser bookmark tree can
+      // never poison the cloud category tree or block auto-organisation.
+      const cleanPath = normalizeBrowserCategoryPath(categoryPath, allowedTopLevel);
+      if (cleanPath) {
+        await applyBrowserFolderPlacement(ctx.env, userId, bookmarkId, url, title, cleanPath);
       }
 
       applied += 1;

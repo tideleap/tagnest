@@ -61,7 +61,14 @@ export function useImportCommit() {
       void qc.invalidateQueries({ queryKey: keys.bookmarksRoot });
       void qc.invalidateQueries({ queryKey: keys.tags });
       void qc.invalidateQueries({ queryKey: keys.stats });
-      toast.success(`导入完成：${res.imported} 项`, `跳过 ${res.skipped}，失败 ${res.failed}`);
+      const auto = res.autoOrganize;
+      const autoHint = auto
+        ? `；自动整理 ${auto.classified} 条，合并重复 ${auto.duplicatesMerged} 条，未分类 ${auto.uncategorized}`
+        : '';
+      toast.success(
+        `导入完成：${res.imported} 项`,
+        `跳过 ${res.skipped}，失败 ${res.failed}${autoHint}`,
+      );
       setProgress(null);
     },
     onError: (e: Error) => {
