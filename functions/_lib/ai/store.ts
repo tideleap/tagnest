@@ -1647,7 +1647,28 @@ export async function loadCategoryTree(
   };
   for (const root of roots) accumulate(root);
 
-  return roots;
+  // Drop empty subtrees bottom-up: a node whose whole subtree holds zero
+  // bookmarks is auto-organize residue (or a folder the user emptied) and
+  // should not appear in the category view. User-created tags with no
+  // placement fall out here too, which is the desired read-model behaviour —
+  // the tags table itself is never modified.
+  const pruneEmpty = (node: CategoryTreeNode): boolean => {
+    node.children = node.children.filter(pruneEmpty);
+    node.count = node.directCount + node.children.reduce((s, ch) => s + ch.count, 0);
+    return node.count > 0;
+  };
+  const keptRoots = roots.filter((r) => {
+    // Cycle-promoted nodes (2026-09-05) stay visible even when empty:
+    // their presence is the tolerance for historical parent_id loops.
+    if (cyclic.has(r.tagId)) {
+      for (const ch of r.children) pruneEmpty(ch);
+      r.count = r.directCount + r.children.reduce((sum, ch) => sum + ch.count, 0);
+      return true;
+    }
+    return pruneEmpty(r);
+  });
+
+  return keptRoots;
 }
 
 /**

@@ -379,6 +379,8 @@ export interface AutoOrganizeReport {
   keptExisting: number;
   /** Bookmarks rescued from 其他 by inheriting a sibling host / registrable domain. */
   inheritedCount: number;
+  /** Auto-generated category folders removed because they hold zero bookmarks. */
+  foldersRemoved?: number;
   byDomain: Record<string, number>;
 }
 

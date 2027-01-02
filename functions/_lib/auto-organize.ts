@@ -19,7 +19,7 @@ import {
   registrableDomain,
   type DeterministicClassification,
 } from '../../shared/classificationRules';
-import { canonicalDomain, UNCATEGORIZED_NAME } from '../../shared/categoryScheme';
+import { canonicalDomain, isKnownDomain, UNCATEGORIZED_NAME } from '../../shared/categoryScheme';
 
 /**
  * Auto-Organize v3 — deterministic-first bookmark cleanup + browser sync feed.
@@ -420,6 +420,71 @@ export async function organizeBookmarks(
     tagsAdded += additions.length;
   }
 
+  // 6b. Garbage-collect empty auto-generated category folders. Earlier runs
+  //     (and pre-pipeline AI passes) can leave 0-bookmark folders behind —
+  //     e.g. a 其他 root whose only child was a 未命名站点 bucket that later
+  //     emptied. Every re-run sweeps them so the category view and the browser
+  //     writeback stay clean. Conservative rules: only names this pipeline
+  //     itself generates (known domains, catch-alls, 未命名站点, 站点:* tags)
+  //     are eligible, and only when nothing references them — no placement
+  //     row, no bookmark_tags row, no surviving child folder. User-created
+  //     tags never match the name whitelist, so they are never touched.
+  let foldersRemoved = 0;
+  {
+    const survivors = new Map(await loadTagNodes(env, userId));
+    const placementRefs = await env.DB.prepare(
+      `SELECT DISTINCT bpc.tag_id AS tag_id
+         FROM bookmark_primary_category bpc
+         JOIN bookmarks b ON b.id = bpc.bookmark_id
+        WHERE b.user_id = ? AND b.deleted_at IS NULL`,
+    )
+      .bind(userId)
+      .all<{ tag_id: string }>();
+    const tagRefs = await env.DB.prepare(
+      `SELECT DISTINCT bt.tag_id AS tag_id
+         FROM bookmark_tags bt
+         JOIN bookmarks b ON b.id = bt.bookmark_id
+        WHERE b.user_id = ? AND b.deleted_at IS NULL`,
+    )
+      .bind(userId)
+      .all<{ tag_id: string }>();
+    const referenced = new Set<string>([
+      ...placementRefs.results.map((r) => r.tag_id),
+      ...tagRefs.results.map((r) => r.tag_id),
+    ]);
+    const isGeneratedName = (name: string): boolean =>
+      isKnownDomain(name) ||
+      name === UNCATEGORIZED_NAME ||
+      name === ADULT_TAG_NAME ||
+      name === '未命名站点' ||
+      name.startsWith('站点:');
+    // Bottom-up: deleting leaves can empty their parent, so repeat until a
+    // full pass removes nothing (bounded — real trees are depth ≤ 2).
+    for (let round = 0; round < 8; round += 1) {
+      const hasChild = new Set<string>();
+      for (const n of survivors.values()) if (n.parentId) hasChild.add(n.parentId);
+      const doomed: string[] = [];
+      for (const [id, node] of survivors) {
+        if (hasChild.has(id)) continue;
+        if (referenced.has(id)) continue;
+        if (!isGeneratedName(node.name)) continue;
+        doomed.push(id);
+      }
+      if (doomed.length === 0) break;
+      for (const id of doomed) survivors.delete(id);
+      foldersRemoved += doomed.length;
+      for (let i = 0; i < doomed.length; i += 90) {
+        const slice = doomed.slice(i, i + 90);
+        const ph = slice.map(() => '?').join(',');
+        await env.DB.prepare(
+          `DELETE FROM tags WHERE user_id = ? AND id IN (${ph})`,
+        )
+          .bind(userId, ...slice)
+          .run();
+      }
+    }
+  }
+
   // 7. Report metrics (coverage, site consistency, sync readiness), derived
   //    from the actual materialised tag tree — never from in-memory guesses.
   const actualPaths = await deriveCategoryPaths(
@@ -479,6 +544,7 @@ export async function organizeBookmarks(
     skippedProtected,
     keptExisting,
     inheritedCount,
+    foldersRemoved,
     byDomain,
   };
 }

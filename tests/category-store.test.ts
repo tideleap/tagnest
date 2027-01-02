@@ -518,9 +518,10 @@ describe('loadCategoryTree — subtree rollup', () => {
       ],
     });
     const roots = await loadCategoryTree(env, 'u1');
-    expect(roots).toHaveLength(2);
-    const dev = roots.find((r) => r.name === '开发技术');
-    const life = roots.find((r) => r.name === '生活');
+    // Empty subtrees are pruned from the read model (auto-organize residue
+    // must not show up as empty folders), so 生活 drops out entirely.
+    expect(roots.map((r) => r.name)).toEqual(['开发技术']);
+    const dev = roots[0];
     // 开发技术 = 1 direct + 2 under React.
     expect(dev?.count).toBe(3);
     expect(dev?.directCount).toBe(1);
@@ -530,8 +531,6 @@ describe('loadCategoryTree — subtree rollup', () => {
     const react = fe?.children.find((c) => c.name === 'React');
     expect(react?.count).toBe(2);
     expect(react?.directCount).toBe(2);
-    // Empty folders still show up.
-    expect(life?.count).toBe(0);
   });
 
   it('ignores placements on deleted bookmarks', async () => {

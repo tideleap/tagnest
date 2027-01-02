@@ -76,6 +76,9 @@ function ReportSummary({ report }: { report: AutoOrganizeReport }) {
   if (report.keptExisting > 0) {
     notes.push(`${report.keptExisting} 条沿用原有分类（规则无更优结果，不会降级为其他）`);
   }
+  if (report.foldersRemoved && report.foldersRemoved > 0) {
+    notes.push(`清理了 ${report.foldersRemoved} 个空的自动分类文件夹`);
+  }
   if (report.skippedProtected > 0) {
     notes.push(`${report.skippedProtected} 条位于手工浏览器文件夹，已保留；需要统一整理时勾选「覆盖手工浏览器分类」`);
   }

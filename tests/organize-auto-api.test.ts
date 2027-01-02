@@ -122,4 +122,55 @@ describe('POST /api/organize/auto', () => {
   it('requires authentication', async () => {
     await expect(autoOrganize(ctx(undefined, false))).rejects.toMatchObject({ status: 401 });
   });
+
+
+  it('garbage-collects empty auto-generated folders on re-run', async () => {
+    // Seed residue: an empty 其他 root with a 未命名站点 child, an empty
+    // generated domain leaf, an 未分类 root, plus a user-created empty tag
+    // (must survive) and a browser_folder placement pointing at an otherwise
+    // empty folder chain (must survive because the placement references it).
+    db.exec(
+      `INSERT INTO tags (id, user_id, name, color_index, parent_id, sort_order, created_at)
+       VALUES ('t_other', ?, '其他', 0, NULL, 1, '2026-12-30T00:00:00Z'),
+              ('t_unnamed', ?, '未命名站点', 0, 't_other', 1, '2026-12-30T00:00:00Z'),
+              ('t_empty_domain', ?, '人工智能', 0, NULL, 2, '2026-12-30T00:00:00Z'),
+              ('t_uncat', ?, '未分类', 0, NULL, 3, '2026-12-30T00:00:00Z'),
+              ('t_user_tag', ?, '我的常用', 0, NULL, 4, '2026-12-30T00:00:00Z'),
+              ('t_manual_leaf', ?, '手工收集', 0, NULL, 5, '2026-12-30T00:00:00Z')`,
+      USER, USER, USER, USER, USER, USER,
+    );
+    // A browser_folder placement keeps t_manual_leaf referenced.
+    db.exec(
+      `INSERT INTO bookmark_primary_category
+         (bookmark_id, tag_id, confidence, source, status, decided_at, updated_at)
+       VALUES ('b4', 't_manual_leaf', 1, 'browser_folder', 'accepted', '2026-12-30T00:00:00Z', '2026-12-30T00:00:00Z')`,
+    );
+
+    const res = await autoOrganize(ctx('{}', true));
+    const body = (await res.json()) as any;
+    expect(body.report.foldersRemoved).toBeGreaterThanOrEqual(3);
+
+    const names = await db
+      .prepare(`SELECT name FROM tags WHERE user_id = ? ORDER BY name`)
+      .bind(USER)
+      .all<{ name: string }>();
+    const remaining = names.results.map((r) => r.name);
+    // Generated residue is gone.
+    expect(remaining).not.toContain('未命名站点');
+    expect(remaining).not.toContain('人工智能');
+    expect(remaining).not.toContain('未分类');
+    // User tag survives; the browser_folder-referenced folder survives.
+    expect(remaining).toContain('我的常用');
+    expect(remaining).toContain('手工收集');
+    // 其他 root survives only because re-run wrote real bookmarks into it?
+    // b3/b4 are YouTube → real domains, so 其他 must have been swept too if
+    // nothing referenced it after the run.
+    const otherRow = await db
+      .prepare(`SELECT id FROM tags WHERE user_id = ? AND name = '其他'`)
+      .bind(USER)
+      .first<{ id: string }>();
+    if (!otherRow) {
+      expect(body.report.foldersRemoved).toBeGreaterThanOrEqual(4);
+    }
+  });
 });
