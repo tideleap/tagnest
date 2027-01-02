@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,17 +7,20 @@ import {
   FileJson,
   FileText,
   FileUp,
+  FolderTree,
+  Sparkles,
   Table,
   Upload,
 } from 'lucide-react';
-import type { ImportPreview } from '@shared/types';
+import type { ImportPreview, ImportResult } from '@shared/types';
 import { Badge, Button, Checkbox, EmptyState, PageHeader, Spinner } from '@/components/ui';
 import { TagPicker } from '@/components/bookmark/TagPicker';
 import { toast } from '@/components/ui/Toast';
 import { Reveal } from '@/components/atelier';
 import { useImportCommit, useImportPreview, useStats } from '@/hooks/queries';
 import { displayHost } from '@/lib/url';
-import { downloadBlob } from '@/lib/api';
+import { downloadBlob as fetchBlob } from '@/lib/api';
+import { buildCategoryExportFilename, saveBlobFile } from '@/lib/category-export';
 import { cx } from '@/lib/cx';
 import { PAGE_META } from '@/lib/pageMeta';
 
@@ -25,12 +29,14 @@ const MAX_BYTES = 20 * 1024 * 1024;
 
 export function ImportPage() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
   const [foldersAsTags, setFoldersAsTags] = useState(true);
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [extraTags, setExtraTags] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
   const previewMutation = useImportPreview();
   const commitMutation = useImportCommit();
   const { data: stats } = useStats();
@@ -41,6 +47,7 @@ export function ImportPage() {
       toast.error('文件过大', '请上传 20 MB 以内的文件');
       return;
     }
+    setResult(null);
     previewMutation.mutate(file, { onSuccess: setPreview });
   };
 
@@ -54,12 +61,20 @@ export function ImportPage() {
         extraTagNames: extraTags.length > 0 ? extraTags : undefined,
       },
       {
-        onSuccess: () => {
+        onSuccess: (res) => {
           setPreview(null);
           setExtraTags([]);
+          setResult(res);
         },
       },
     );
+  };
+
+  const resetToIntake = () => {
+    setPreview(null);
+    setResult(null);
+    setExtraTags([]);
+    previewMutation.reset();
   };
 
   const willImport = preview ? preview.total - (skipDuplicates ? preview.duplicates : 0) : 0;
@@ -71,10 +86,16 @@ export function ImportPage() {
         eyebrow={PAGE_META.import.section}
         index={PAGE_META.import.index}
         title="导入与导出"
-        description="支持浏览器书签（HTML）、TagNest 备份（JSON，含快照引用）、Pocket / Raindrop / Omnivore 导出和通用表格（CSV）。"
+        description="支持浏览器书签（HTML）、TagNest 备份（JSON，含快照引用）、Pocket / Raindrop / Omnivore 导出和通用表格（CSV）。导入后自动去重、分类并打标签，整理结果可一键导回浏览器。"
       />
 
-      {!preview ? (
+      {!preview && result ? (
+        <ResultSection
+          result={result}
+          onReset={resetToIntake}
+          onOrganize={() => navigate('/organize')}
+        />
+      ) : !preview ? (
         <>
           <Reveal delay={80}>
           <section
@@ -82,7 +103,10 @@ export function ImportPage() {
               e.preventDefault();
               setDragging(true);
             }}
-            onDragLeave={() => setDragging(false)}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              setDragging(false);
+            }}
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
@@ -126,6 +150,26 @@ export function ImportPage() {
                 </p>
               </div>
             )}
+          </section>
+          </Reveal>
+
+          <Reveal delay={110}>
+          <section className="rounded-xl border border-line bg-surface p-4">
+            <h2 className="flex items-center gap-1.5 font-display text-panel font-semibold tracking-tight text-ink">
+              <Sparkles size={14} aria-hidden />
+              导入后自动整理
+            </h2>
+            <ol className="mt-2 flex flex-col gap-1.5 text-xs leading-relaxed text-ink-soft">
+              <li>
+                <strong className="font-medium text-ink">1 · 去重</strong>：与库中已有书签重复的链接会被合并或跳过，不产生垃圾。
+              </li>
+              <li>
+                <strong className="font-medium text-ink">2 · 分类 + 打标签</strong>：按域名和内容自动归入分类，并补充标签。
+              </li>
+              <li>
+                <strong className="font-medium text-ink">3 · 导回浏览器</strong>：整理完成后可下载带「分类 › 站点」文件夹层级的书签 HTML，直接导入 Chrome / Edge / Firefox。
+              </li>
+            </ol>
           </section>
           </Reveal>
 
@@ -189,10 +233,8 @@ export function ImportPage() {
               <ul className="mt-2 flex flex-col gap-1">
                 {preview.mapping.map((m) => (
                   <li key={m.field} className="flex items-baseline gap-2 text-2xs">
-                    <span className="w-28 shrink-0 text-ink-soft">{m.label}</span>
-                    <span className="min-w-0 flex-1 truncate text-ink-muted" title={m.from ?? ''}>
-                      ← {m.from ?? '（来源未提供）'}
-                    </span>
+                    <span className="w-24 shrink-0 font-medium text-ink-soft">{m.field}</span>
+                    <span className="text-ink-muted">→ {m.from}</span>
                   </li>
                 ))}
               </ul>
@@ -230,6 +272,11 @@ export function ImportPage() {
               label="为所有导入项附加标签"
               hint="可选。方便之后一次性找到这批书签。"
             />
+
+            <p className="flex items-start gap-1.5 rounded-md bg-sunken px-3 py-2 text-2xs leading-relaxed text-ink-soft">
+              <Sparkles size={12} className="mt-0.5 shrink-0" aria-hidden />
+              导入完成后会自动去重、分类并打标签，无需手动整理即可导回浏览器。
+            </p>
           </div>
 
           <div className="rounded-md border border-line bg-surface p-4">
@@ -322,6 +369,114 @@ export function ImportPage() {
   );
 }
 
+/**
+ * Post-import landing card. Closes the loop: messy import in → auto dedupe /
+ * classify / tag → download a browser-importable HTML with the tidy folder
+ * hierarchy, or continue tweaking on the organize page.
+ */
+function ResultSection({
+  result,
+  onReset,
+  onOrganize,
+}: {
+  result: ImportResult;
+  onReset: () => void;
+  onOrganize: () => void;
+}) {
+  const [exporting, setExporting] = useState(false);
+  const auto = result.autoOrganize ?? null;
+
+  const downloadBrowserHtml = async () => {
+    setExporting(true);
+    try {
+      const { blob, filename } = await fetchBlob('/category/export?format=html');
+      saveBlobFile(blob, filename ?? buildCategoryExportFilename('html'));
+      toast.success('已生成浏览器书签 HTML', '在浏览器书签管理器里「导入书签」即可恢复分类结构');
+    } catch (err) {
+      toast.error('导出失败', (err as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="rounded-xl border border-line bg-surface p-5">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-positive-soft text-positive-ink">
+            <CheckCircle2 size={20} aria-hidden />
+          </span>
+          <div>
+            <h2 className="font-display text-panel font-semibold tracking-tight text-ink">导入完成</h2>
+            <p className="text-xs text-ink-soft">
+              新增 <strong className="tabular-nums text-ink">{result.imported}</strong> 条 · 跳过{' '}
+              <strong className="tabular-nums text-ink">{result.skipped}</strong> 条
+              {result.failed > 0 && (
+                <>
+                  {' '}· <span className="text-critical-ink">失败 {result.failed} 条</span>
+                </>
+              )}
+              {result.tagsCreated > 0 && <> · 新建标签 {result.tagsCreated} 个</>}
+            </p>
+          </div>
+        </div>
+
+        {auto && (
+          <div className="mt-4 rounded-md border border-line-soft bg-sunken px-3.5 py-3">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Sparkles size={13} aria-hidden />
+              已自动整理
+            </h3>
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-2xs sm:grid-cols-3">
+              <AutoStat label="已分类" value={auto.classified} />
+              <AutoStat label="合并重复" value={auto.duplicatesMerged} />
+              <AutoStat label="新建文件夹" value={auto.foldersCreated} />
+              <AutoStat label="补充标签" value={auto.tagsAdded} />
+              {auto.uncategorized > 0 && <AutoStat label="未分类" value={auto.uncategorized} />}
+              {auto.keptExisting > 0 && <AutoStat label="保留原分类" value={auto.keptExisting} />}
+            </dl>
+            {auto.uncategorized > 0 && (
+              <p className="mt-2 text-2xs text-ink-muted">
+                还有 {auto.uncategorized} 条没找到合适分类，可以到整理页手动归类。
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            iconLeft={<FolderTree size={15} />}
+            loading={exporting}
+            onClick={() => void downloadBrowserHtml()}
+          >
+            下载书签 HTML 导回浏览器
+          </Button>
+          <Button variant="secondary" iconLeft={<Sparkles size={15} />} onClick={onOrganize}>
+            去整理页继续调整
+          </Button>
+          <Button variant="ghost" onClick={onReset}>
+            再导一个文件
+          </Button>
+        </div>
+        <p className="mt-2.5 text-2xs leading-relaxed text-ink-muted">
+          下载的 HTML 保留「分类 › 站点」文件夹层级和标签，在 Chrome / Edge / Firefox 的书签管理器中选择
+          「导入书签」即可恢复整理好的结构。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function AutoStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="flex items-baseline gap-1.5">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="font-semibold tabular-nums text-ink">{value}</dd>
+    </div>
+  );
+}
+
 function Stat({
   label,
   value,
@@ -349,12 +504,12 @@ function Stat({
 }
 
 function ExportSection({ total }: { total: number }) {
-  const [busy, setBusy] = useState<'json' | 'html' | 'csv' | 'md' | null>(null);
+  const [busy, setBusy] = useState<'json' | 'html' | 'csv' | 'md' | 'browser' | null>(null);
 
   const download = async (format: 'json' | 'html' | 'csv' | 'md') => {
     setBusy(format);
     try {
-      const { blob, filename } = await downloadBlob(`/export?format=${format}`);
+      const { blob, filename } = await fetchBlob(`/export?format=${format}`);
 
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -366,6 +521,19 @@ function ExportSection({ total }: { total: number }) {
       // Defer revocation: revoking synchronously can abort the download on Safari.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast.success('导出完成');
+    } catch (err) {
+      toast.error('导出失败', (err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const downloadBrowserHtml = async () => {
+    setBusy('browser');
+    try {
+      const { blob, filename } = await fetchBlob('/category/export?format=html');
+      saveBlobFile(blob, filename ?? buildCategoryExportFilename('html'));
+      toast.success('已生成浏览器书签 HTML', '含分类 › 站点文件夹层级，可直接导入浏览器');
     } catch (err) {
       toast.error('导出失败', (err as Error).message);
     } finally {
@@ -395,6 +563,15 @@ function ExportSection({ total }: { total: number }) {
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           size="sm"
+          variant="primary"
+          iconLeft={<FolderTree size={15} />}
+          loading={busy === 'browser'}
+          onClick={() => void downloadBrowserHtml()}
+        >
+          浏览器书签 HTML（含分类）
+        </Button>
+        <Button
+          size="sm"
           iconLeft={<FileJson size={15} />}
           loading={busy === 'json'}
           onClick={() => void download('json')}
@@ -403,11 +580,11 @@ function ExportSection({ total }: { total: number }) {
         </Button>
         <Button
           size="sm"
-          iconLeft={<FileUp size={15} />}
+          iconLeft={<FileText size={15} />}
           loading={busy === 'html'}
           onClick={() => void download('html')}
         >
-          HTML 浏览器格式
+          HTML 完整备份
         </Button>
         <Button
           size="sm"
@@ -427,7 +604,8 @@ function ExportSection({ total }: { total: number }) {
         </Button>
       </div>
       <p className="mt-2 text-2xs text-ink-muted">
-        Markdown 包为 zip：每条书签一个带 frontmatter 的 .md 文件，可直接放进 Obsidian / Logseq 库。
+        「浏览器书签 HTML」按整理好的「分类 › 站点」文件夹层级导出，可直接导入 Chrome / Edge /
+        Firefox；「HTML 完整备份」是扁平全量备份。Markdown 包为 zip，可直接放进 Obsidian / Logseq 库。
       </p>
     </section>
   );
